@@ -169,24 +169,24 @@ const GZIP_MIN_BYTES = 1024;
 async function encodeBody(
   body: unknown,
   gzip: boolean,
-): Promise<{payload: BodyInit; headers: Record<string, string>}> {
+): Promise<{payload: BodyInit; gzipped: boolean}> {
   const json = JSON.stringify(body);
   if (!gzip || json.length < GZIP_MIN_BYTES || typeof CompressionStream === 'undefined') {
-    return {payload: json, headers: {}};
+    return {payload: json, gzipped: false};
   }
   const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
   const payload = await new Response(stream).arrayBuffer();
-  return {payload, headers: {'Content-Encoding': 'gzip'}};
+  return {payload, gzipped: true};
 }
 
 async function post(path: string, body: unknown): Promise<SaveResult> {
-  const {payload, headers} = await encodeBody(body, true);
-  const res = await fetch(`${API}${path}`, {
+  const {payload, gzipped} = await encodeBody(body, true);
+  const url = gzipped ? `${API}${path}?gzip=1` : `${API}${path}`;
+  const res = await fetch(url, {
     method: 'POST',
     headers: {
       ...authHeaders(),
       'Content-Type': 'application/json',
-      ...headers,
     },
     body: payload,
   });

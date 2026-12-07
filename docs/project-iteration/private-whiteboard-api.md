@@ -153,7 +153,10 @@ Authorization: Bearer <token>
 - **增量语义**：`upserts` 按 `id` 覆盖已有元素或追加新元素，`deletes` 按 `id` 移除（未知 id 直接忽略）。所有元素都带 `index`（Excalidraw 的分数索引）时按 `index` 稳定排序，否则保持原顺序、新元素追加在后。
 - **增量与整份落盘字节完全一致**：服务端两条路径的处理顺序相同（合并 → 外置图片 → 写 `_title` → 原子替换），前端保存成功后用「外置后的原始内容」重建基线即可接着发增量。
 - **`unchanged`**：服务端把最终字节与磁盘当前字节比较，相同则**不写盘、不 bump rev、不重算 `agent.md`**，响应 `unchanged: true`（`rev` 仍是当前值）。前端据此判断「这次保存确实没有改动」。
-- **`Content-Encoding: gzip`**：handler 先解压再走限流（上限卡在解压后的字节数上，防 zip bomb）；未知编码返回 `415`，坏 gzip 返回 `400`。nginx 本身不压请求体，这一步省的是上行带宽。
+- **请求体 gzip**：三种声明方式任选，handler 先解压再走限流（上限卡在解压后的字节数上，防 zip bomb）；未知 `Content-Encoding` 返回 `415`，坏 gzip 返回 `400`。
+  - `POST /boards/save?gzip=1`（**前端用这个**）：不新增任何请求头。api.lopop.top 的 CORS 允许头只有 `Accept, Content-Type, Authorization`，多带一个 `Content-Encoding` 会让浏览器预检失败、保存直接报 CORS。
+  - `Content-Type: application/gzip`：同样是允许头里的字段，可用于不便改 URL 的客户端。
+  - `Content-Encoding: gzip`：服务端仍支持，但浏览器跨域场景不能用（同上，预检会被拒）。
 - 解压只读到「JSON 文档完整」为止，不强制校验 gzip 尾部 CRC：body 被截断但 JSON 已完整时照常保存（内容无损），中段损坏则 `400`。要发就发完整的 gzip，客户端别在流末尾截断。
 - `base_rev` 与服务端当前 `rev` 不一致 → 返回 **`409`** 且响应体带当前 rev：
 
