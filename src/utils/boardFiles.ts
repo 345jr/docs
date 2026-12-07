@@ -4,9 +4,14 @@
  * Excalidraw 0.18 把 files[].dataURL 直接赋给 img.src，并且缩放时按 data URL
  * 做 atob。所以线上地址不能进画布。引用格式 r2:<sha256>.<ext>，字节在 R2，
  * 浏览器经同源 /editor/api/boards/blob 用 Bearer 取回后再转回 data URL。
+ *
+ * 读（还原）走字符串替换，因为它只发生在打开白板那一次；写（外置）走对象，
+ * 因为保存是高频路径，而增量保存的正文里只有 files 可能带 data URL。
  */
 
 import {fetchBlob, putBlob} from './boardClient';
+
+export type SceneFiles = Record<string, unknown>;
 
 const refByDataURL = new Map<string, string>();
 const inflight = new Map<string, Promise<string>>();
@@ -98,8 +103,8 @@ function replaceJSONStrings(
   return changed ? out : content;
 }
 
-function isDataURL(value: string): boolean {
-  return value.startsWith('data:') && value.includes(';base64,');
+function isDataURL(value: unknown): value is string {
+  return typeof value === 'string' && value.startsWith('data:') && value.includes(';base64,');
 }
 
 function isRef(value: string): boolean {
@@ -137,29 +142,47 @@ async function uploadDataURL(dataURL: string): Promise<string> {
   return job;
 }
 
-/** 把场景里的 data URL 换成 r2: 引用。没有图片时返回原字符串。 */
-export async function externalizeScene(content: string): Promise<string> {
-  const urls = collect(content, isDataURL);
-  if (urls.length === 0) return content;
-  const refs = new Map<string, string>();
-  await Promise.all(
-    urls.map(async (url) => {
-      refs.set(url, await uploadDataURL(url));
+function entriesOf(files: SceneFiles): [string, unknown][] {
+  return Object.entries(files ?? {});
+}
+
+function dataURLOf(file: unknown): unknown {
+  if (!file || typeof file !== 'object') return undefined;
+  return (file as {dataURL?: unknown}).dataURL;
+}
+
+function withDataURL(file: unknown, dataURL: string): unknown {
+  return {...(file as Record<string, unknown>), dataURL};
+}
+
+export async function externalizeFiles(files: SceneFiles): Promise<SceneFiles> {
+  const entries = entriesOf(files);
+  if (!entries.some(([, file]) => isDataURL(dataURLOf(file)))) return files ?? {};
+  const next = await Promise.all(
+    entries.map(async ([id, file]) => {
+      const url = dataURLOf(file);
+      if (!isDataURL(url)) return [id, file] as const;
+      return [id, withDataURL(file, await uploadDataURL(url))] as const;
     }),
   );
-  return replaceJSONStrings(content, (value) => refs.get(value) ?? null);
+  return Object.fromEntries(next);
 }
 
 /**
- * 只用已经上传过的缓存替换，不发请求。关页面时 keepalive 请求体大约只有 64KB，
+ * 只用已经上传过的缓存替换，不发请求。关页面时的 keepalive 请求体只有 64KB，
  * 来不及等上传，能瘦多少是多少，剩下的交给服务端保存时再外置。
  */
-export function externalizeCached(content: string): string {
-  if (!content.includes('"data:')) return content;
-  return replaceJSONStrings(content, (value) => {
-    if (!isDataURL(value)) return null;
-    return refByDataURL.get(value) ?? null;
-  });
+export function externalizeFilesCached(files: SceneFiles): SceneFiles {
+  const entries = entriesOf(files);
+  if (!entries.some(([, file]) => isDataURL(dataURLOf(file)))) return files ?? {};
+  return Object.fromEntries(
+    entries.map(([id, file]) => {
+      const url = dataURLOf(file);
+      if (!isDataURL(url)) return [id, file] as const;
+      const ref = refByDataURL.get(url);
+      return [id, ref ? withDataURL(file, ref) : file] as const;
+    }),
+  );
 }
 
 /** 打开白板后把 r2: 引用拉回来，还原成 Excalidraw 能画的 data URL。 */
@@ -183,16 +206,11 @@ export async function hydrateScene(content: string): Promise<string> {
   return replaceJSONStrings(content, (value) => urls.get(value) ?? null);
 }
 
-/** 画布一变就后台上传新图片，自动保存时正文里只剩引用。失败忽略，保存时再试。 */
-export function prefetchSceneImages(content: string): void {
-  if (!content.includes('"data:')) return;
-  let urls: string[];
-  try {
-    urls = collect(content, isDataURL);
-  } catch {
-    return;
-  }
-  for (const url of urls) {
+export function prefetchFiles(files: SceneFiles): void {
+  for (const [, file] of entriesOf(files)) {
+    const url = dataURLOf(file);
+    if (!isDataURL(url)) continue;
+    if (refByDataURL.has(url) || inflight.has(url)) continue;
     void uploadDataURL(url).catch(() => undefined);
   }
 }

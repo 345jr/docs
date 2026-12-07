@@ -17,12 +17,15 @@
  */
 
 import type {
+  BoardPatch,
+  Scene,
+} from '../utils/boardPatch';
+import type {
   BoardPayload,
   BoardSummary,
   CallOptions,
   CreateBoardArgs,
   RenameBoardArgs,
-  SaveBoardArgs,
 } from '../types/boardTypes';
 import {API_ORIGIN} from './apiOrigin';
 
@@ -153,16 +156,86 @@ export async function fetchBlob(name: string): Promise<{mime: string; bytes: Arr
   return {mime, bytes: await res.arrayBuffer()};
 }
 
-/** 保存白板。baseRev 与服务端 rev 不一致时抛 ConflictError。 */
-export function saveBoard({path, content, title, baseRev}: SaveBoardArgs): Promise<{
+export type SaveResult = {
   ok: boolean;
   rev: number;
   updated_at: string;
-}> {
-  return call('/save', {
+  size: number;
+  unchanged: boolean;
+};
+
+const GZIP_MIN_BYTES = 1024;
+
+async function encodeBody(
+  body: unknown,
+  gzip: boolean,
+): Promise<{payload: BodyInit; headers: Record<string, string>}> {
+  const json = JSON.stringify(body);
+  if (!gzip || json.length < GZIP_MIN_BYTES || typeof CompressionStream === 'undefined') {
+    return {payload: json, headers: {}};
+  }
+  const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+  const payload = await new Response(stream).arrayBuffer();
+  return {payload, headers: {'Content-Encoding': 'gzip'}};
+}
+
+async function post(path: string, body: unknown): Promise<SaveResult> {
+  const {payload, headers} = await encodeBody(body, true);
+  const res = await fetch(`${API}${path}`, {
     method: 'POST',
-    body: {path, content, title, base_rev: baseRev},
+    headers: {
+      ...authHeaders(),
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: payload,
   });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    rejectUnauthorized(res.status);
+    if (res.status === 409 && typeof data.rev === 'number') {
+      throw new ConflictError(data.rev);
+    }
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export function saveBoardPatch(args: {
+  path: string;
+  title: string;
+  baseRev: number;
+  patch: BoardPatch;
+}): Promise<SaveResult> {
+  return post('/save', {
+    path: args.path,
+    title: args.title,
+    base_rev: args.baseRev,
+    patch: args.patch,
+  });
+}
+
+export function saveBoardScene(args: {
+  path: string;
+  title: string;
+  baseRev: number;
+  scene: Scene;
+}): Promise<SaveResult> {
+  return post('/save', {
+    path: args.path,
+    title: args.title,
+    base_rev: args.baseRev,
+    scene: args.scene,
+  });
+}
+
+export function saveBoardKeepalive(body: unknown): void {
+  void fetch(`${API}/save`, {
+    method: 'POST',
+    headers: {...authHeaders(), 'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 /** 新建一块空白白板。 */

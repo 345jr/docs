@@ -10,6 +10,7 @@
  */
 
 import type {ReactNode} from 'react';
+import type {Scene} from '../utils/boardPatch';
 
 // ── 后端数据 ─────────────────────────────────────────
 
@@ -65,15 +66,6 @@ export type CallOptions = {
   body?: unknown;
 };
 
-export type SaveBoardArgs = {
-  path: string;
-  /** 场景 JSON 字符串 */
-  content: string;
-  title: string;
-  /** 读到该白板时的 rev；服务端 rev 与之不符则返回 409 */
-  baseRev: number;
-};
-
 export type RenameBoardArgs = {
   path: string;
   newPath: string;
@@ -107,14 +99,20 @@ export type BoardListProps = {
   onToggleCollapse: () => void;
 };
 
+export type CanvasChange = {
+  elements: readonly unknown[];
+  appState: Record<string, unknown>;
+  files: Record<string, unknown>;
+  serialize: () => Scene;
+};
+
 /** 画布容器：Excalidraw 只在浏览器挂载，SSR 阶段由 BrowserOnly 兜住 */
 export type BoardCanvasProps = {
   /** 切换白板时用，作为 React key 强制重建画布 */
   path: string;
   /** 场景 JSON 原文，交给 initialData 解析 */
   content: string;
-  /** 场景变化回调，参数是序列化后的场景 JSON 字符串 */
-  onChange: (content: string) => void;
+  onChange: (change: CanvasChange) => void;
   /** 首次挂载拿到 excalidrawAPI，用于读取当前场景与滚动位置 */
   onReady: (api: ExcalidrawApi) => void;
   /**

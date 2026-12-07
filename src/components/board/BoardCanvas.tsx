@@ -17,6 +17,8 @@ import {useColorMode} from '@docusaurus/theme-common';
 import type {BoardCanvasProps, ExcalidrawApi} from '../../types/boardTypes';
 import {ensureScene} from '../../utils/boardScene';
 import {findSceneIssue} from '../../utils/boardValidate';
+import {changeSignature} from '../../utils/boardPatch';
+import type {Scene} from '../../utils/boardPatch';
 import styles from './styles.module.css';
 
 const SCENE_ERROR_PATTERN =
@@ -79,12 +81,19 @@ function loadStylesheet(href: string): Promise<void> {
  * 内容签名：只取 elements 与 files，忽略 appState。
  *
  * appState 里混着 scrollX/zoom/选中态等视图信息（部分还会随交互变化），
- * 用整份 JSON 做签名会把「滚动画布」也当成改动。
+ * 用整份 JSON 做签名会把「滚动画布」也当成改动。这里更进一步——连
+ * JSON.stringify 都不做，只读每个元素的 id / version / versionNonce，
+ * 拖动时每帧都能便宜地跑一遍。
  */
 function sceneSignature(content: string): string {
   try {
     const s = JSON.parse(content) as Record<string, unknown>;
-    return JSON.stringify({e: s.elements ?? [], f: s.files ?? {}});
+    const elements = Array.isArray(s.elements) ? s.elements : [];
+    const files =
+      s.files && typeof s.files === 'object' && !Array.isArray(s.files)
+        ? (s.files as Record<string, unknown>)
+        : {};
+    return changeSignature(elements, files);
   } catch {
     // 解析失败时退回全文比较，宁可多存一次也不要丢改动
     return content;
@@ -249,22 +258,25 @@ export default function BoardCanvas({
           excalidrawAPI={(api) => onReady(api as unknown as ExcalidrawApi)}
           onChange={(elements, appState, files) => {
             paintedRef.current = true;
-            // 统一走官方序列化器：它会剔除 scrollX/zoom/theme 等仅浏览器字段、
-            // 丢掉已删除元素、把 files（图片 base64）一并带上。
-            // 标题不在这里拼，由页面在保存前用 writeTitle 注入顶层 `_title`。
-            const next = serializeAsJSON(
-              elements as never,
-              appState as never,
-              files as never,
-              'local',
-            );
             // onChange 也会被「滚动 / 选中 / hover」这类纯视图变化触发，
             // 只有 elements + files 变了才是真的内容变化，否则会刚存完就变脏、
-            // 无限循环保存。这里拿签名比一次，视图变化直接丢弃。
-            const sig = sceneSignature(next);
+            const sig = changeSignature(elements, files as Record<string, unknown>);
             if (sig === lastSigRef.current) return;
             lastSigRef.current = sig;
-            onChange(next);
+            onChange({
+              elements,
+              appState: appState as unknown as Record<string, unknown>,
+              files: files as unknown as Record<string, unknown>,
+              serialize: () =>
+                JSON.parse(
+                  serializeAsJSON(
+                    elements as never,
+                    appState as never,
+                    files as never,
+                    'local',
+                  ),
+                ) as Scene,
+            });
           }}
         />
       </CanvasErrorBoundary>

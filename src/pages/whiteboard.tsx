@@ -15,7 +15,6 @@ import toast, {Toaster} from 'react-hot-toast';
 // 刻意用相对路径而非 `@site/` 别名：站点没有 tsconfig，`@site/*` 只由打包器
 // 解析，tsc 会报 TS2307 并让下游参数退化成隐式 any（同 private.tsx）。
 import LoginForm from '../components/LoginForm';
-import {API_ORIGIN} from '../utils/apiOrigin';
 import BoardList from '../components/board/BoardList';
 import SaveIndicator from '../components/board/SaveIndicator';
 import CanvasLoading from '../components/board/CanvasLoading';
@@ -28,15 +27,26 @@ import {
   getToken,
   readBoard,
   renameBoard,
-  saveBoard,
+  saveBoardKeepalive,
+  saveBoardPatch,
+  saveBoardScene,
   unlock,
 } from '../utils/boardClient';
 import {
-  externalizeCached,
-  externalizeScene,
+  externalizeFiles,
+  externalizeFilesCached,
   hydrateScene,
-  prefetchSceneImages,
+  prefetchFiles,
 } from '../utils/boardFiles';
+import type {SceneFiles} from '../utils/boardFiles';
+import {
+  buildPatch,
+  createBaseline,
+  isIndexSorted,
+  parseScene,
+  patchIsWorthwhile,
+} from '../utils/boardPatch';
+import type {Scene, SceneBaseline} from '../utils/boardPatch';
 import {
   MAX_BOARD_BYTES,
   byteSize,
@@ -46,10 +56,10 @@ import {
   pathToTitle,
   readTitle,
   titleToPath,
-  writeTitle,
 } from '../utils/boardScene';
 import type {
   BoardSummary,
+  CanvasChange,
   ExcalidrawApi,
   SaveStatus,
 } from '../types/boardTypes';
@@ -95,6 +105,11 @@ function errMsg(e: unknown): string {
     return e.message;
   }
   return String(e);
+}
+
+function baselineOf(content: string): SceneBaseline | null {
+  const scene = parseScene(content);
+  return scene ? createBaseline(scene) : null;
 }
 
 // ── 命名对话框（新建 / 重命名共用）────────────────────
@@ -223,9 +238,10 @@ export default function WhiteboardPage(): React.ReactNode {
   const shownDialog = dialog ?? lastDialogRef.current;
 
   // 待保存内容：画布回调写这里，防抖计时器统一落盘
-  const pendingRef = useRef<{content: string; title: string} | null>(null);
+  const pendingRef = useRef<{change: CanvasChange; title: string} | null>(null);
   const timerRef = useRef<number | null>(null);
   const currentRef = useRef<Current | null>(null);
+  const baselineRef = useRef<SceneBaseline | null>(null);
   const apiRef = useRef<ExcalidrawApi | null>(null);
   const savedHintRef = useRef<number | null>(null);
   /** 正在加载的白板路径：用于抑制重复的 openBoard（见 openBoard 注释） */
@@ -322,28 +338,58 @@ export default function WhiteboardPage(): React.ReactNode {
       const cur = currentRef.current;
       if (!pending || !cur) return true;
 
-      let payload = writeTitle(pending.content, pending.title);
+      let scene: Scene;
       try {
-        payload = await externalizeScene(payload);
-      } catch {
-        // 上传失败不阻断保存：服务端保存时还会再外置一次。
-      }
-      const size = byteSize(payload);
-      if (size > MAX_BOARD_BYTES) {
-        pendingRef.current = null;
+        scene = pending.change.serialize();
+      } catch (err) {
         setStatus('error');
-        toast.error(`白板内容 ${formatBytes(size)} 超过 ${formatBytes(MAX_BOARD_BYTES)} 上限，未保存`);
+        toast.error(`保存失败：${errMsg(err)}`);
         return false;
       }
 
+      try {
+        scene.files = await externalizeFiles(scene.files ?? {});
+      } catch {
+      }
+
+      const fullBytes = byteSize(JSON.stringify(scene));
+      if (fullBytes > MAX_BOARD_BYTES) {
+        pendingRef.current = null;
+        setStatus('error');
+        toast.error(`白板内容 ${formatBytes(fullBytes)} 超过 ${formatBytes(MAX_BOARD_BYTES)} 上限，未保存`);
+        return false;
+      }
+
+      const baseline = baselineRef.current;
+      const patch = baseline ? buildPatch(scene, baseline) : null;
+      if (baseline && !patch && !opts.force) {
+        if (pendingRef.current === pending) pendingRef.current = null;
+        setStatus(pendingRef.current ? 'dirty' : 'idle');
+        return true;
+      }
+
+      const usePatch =
+        !!patch &&
+        !opts.force &&
+        isIndexSorted(scene.elements) &&
+        patchIsWorthwhile(patch, fullBytes);
+
       setStatus('saving');
       try {
-        const res = await saveBoard({
-          path: cur.path,
-          content: payload,
-          title: pending.title,
-          baseRev: opts.force ? -1 : cur.rev,
-        });
+        const res = usePatch
+          ? await saveBoardPatch({
+              path: cur.path,
+              title: pending.title,
+              baseRev: cur.rev,
+              patch: patch as NonNullable<typeof patch>,
+            })
+          : await saveBoardScene({
+              path: cur.path,
+              title: pending.title,
+              baseRev: opts.force ? -1 : cur.rev,
+              scene,
+            });
+        baselineRef.current = createBaseline(scene);
         // 保存期间可能有新的改动进来：只在没有新 pending 时清状态
         if (pendingRef.current === pending) pendingRef.current = null;
         setCurrent((c) => (c && c.path === cur.path ? {...c, rev: res.rev} : c));
@@ -354,7 +400,15 @@ export default function WhiteboardPage(): React.ReactNode {
           setStatus((s) => (s === 'saved' ? 'idle' : s));
           savedHintRef.current = null;
         }, SAVED_HINT_MS);
-        void reloadList();
+        if (!res.unchanged) {
+          setBoards((list) => {
+            if (!list) return list;
+            const hit = list.find((b) => b.path === cur.path);
+            if (!hit) return list;
+            const next = {...hit, size: res.size, updated_at: res.updated_at};
+            return [next, ...list.filter((b) => b.path !== cur.path)];
+          });
+        }
         return true;
       } catch (err) {
         if (err instanceof ConflictError) {
@@ -366,16 +420,16 @@ export default function WhiteboardPage(): React.ReactNode {
         return false;
       }
     },
-    [reloadList],
+    [],
   );
 
   /** 画布改动：记 pending，重置防抖计时器。 */
   const handleCanvasChange = useCallback(
-    (content: string) => {
+    (change: CanvasChange) => {
       const cur = currentRef.current;
       if (!cur) return;
-      pendingRef.current = {content, title: cur.title};
-      prefetchSceneImages(content);
+      pendingRef.current = {change, title: cur.title};
+      prefetchFiles(change.files as SceneFiles);
       setStatus((s) => (s === 'saving' ? s : 'dirty'));
       clearTimer();
       timerRef.current = window.setTimeout(() => {
@@ -393,22 +447,21 @@ export default function WhiteboardPage(): React.ReactNode {
       const pending = pendingRef.current;
       const cur = currentRef.current;
       if (!pending || !cur) return;
-      // 卸载时没法 await，直接发请求（keepalive 保证页面关闭也能发出去）
-      const body = JSON.stringify({
-        path: cur.path,
-        content: externalizeCached(writeTitle(pending.content, pending.title)),
-        title: pending.title,
-        base_rev: cur.rev,
-      });
-      void fetch(`${API_ORIGIN}/docs-api/boards/save`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken() || ''}`,
-        },
-        body,
-        keepalive: true,
-      }).catch(() => undefined);
+      let scene: Scene;
+      try {
+        scene = pending.change.serialize();
+      } catch {
+        return;
+      }
+      scene.files = externalizeFilesCached(scene.files ?? {});
+      const baseline = baselineRef.current;
+      const patch = baseline ? buildPatch(scene, baseline) : null;
+      if (baseline && !patch) return;
+      saveBoardKeepalive(
+        patch
+          ? {path: cur.path, title: pending.title, base_rev: cur.rev, patch}
+          : {path: cur.path, title: pending.title, base_rev: cur.rev, scene},
+      );
     },
     [],
   );
@@ -447,10 +500,12 @@ export default function WhiteboardPage(): React.ReactNode {
       setLoadingBoard(true);
       setCurrent(null);
       pendingRef.current = null;
+      baselineRef.current = null;
       setStatus('idle');
       try {
         const payload = await readBoard(path, 'ref');
         const content = await hydrateScene(ensureScene(payload.content));
+        baselineRef.current = baselineOf(payload.content);
         setCurrent({
           path: payload.path,
           title: payload.title || readTitle(content) || pathToTitle(payload.path),
@@ -490,6 +545,7 @@ export default function WhiteboardPage(): React.ReactNode {
     if (!boards.some((b) => b.path === currentSlug)) {
       if (currentRef.current) {
         pendingRef.current = null;
+        baselineRef.current = null;
         setCurrent(null);
         setStatus('idle');
       }
@@ -598,12 +654,14 @@ export default function WhiteboardPage(): React.ReactNode {
         }
         const created = await createBoard({path, title});
         setDialog(null);
+        const createdContent = created.content || emptyScene();
+        baselineRef.current = baselineOf(createdContent);
         // 本地先插入列表（服务端按 updated_at 排序，新建的总在最前）
         setBoards((list) => [
           {
             path: created.path,
             title: created.title || title,
-            size: (created.content || '').length,
+            size: byteSize(createdContent),
             updated_at: new Date().toISOString(),
           },
           ...(list || []).filter((b) => b.path !== created.path),
@@ -615,7 +673,7 @@ export default function WhiteboardPage(): React.ReactNode {
           path: created.path,
           title: created.title || title,
           rev: created.rev,
-          content: ensureScene(created.content || emptyScene()),
+          content: ensureScene(createdContent),
         });
         setSavedAt(null);
         setStatus('idle');
@@ -651,11 +709,7 @@ export default function WhiteboardPage(): React.ReactNode {
         );
         // 改的是当前打开的这块：更新本地状态与地址栏
         if (currentRef.current?.path === target.path) {
-          const content = writeTitle(
-            pendingRef.current?.content ?? currentRef.current.content,
-            title,
-          );
-          setCurrent((c) => (c ? {...c, path: res.path, title, content} : c));
+          setCurrent((c) => (c ? {...c, path: res.path, title} : c));
           // 允许地址栏跟着改到新路径
           lastPushedRef.current = null;
         }
@@ -678,6 +732,7 @@ export default function WhiteboardPage(): React.ReactNode {
         setBoards((list) => (list || []).filter((b) => b.path !== board.path));
         if (currentRef.current?.path === board.path) {
           pendingRef.current = null;
+          baselineRef.current = null;
           lastPushedRef.current = null;
           // 先改地址栏再清 current：反过来会让 effect 用旧 slug 多读一次
           replacePath('/whiteboard');
@@ -705,6 +760,7 @@ export default function WhiteboardPage(): React.ReactNode {
     try {
       const payload = await readBoard(cur.path, 'ref');
       const content = await hydrateScene(ensureScene(payload.content));
+      baselineRef.current = baselineOf(payload.content);
       setCurrent({
         path: payload.path,
         title: payload.title || pathToTitle(payload.path),
