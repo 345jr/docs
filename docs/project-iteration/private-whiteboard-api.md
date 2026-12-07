@@ -11,6 +11,7 @@ tags: [站点建设, 前端, 后端]
 
 :::tip[实现状态]
 前端与后端均已上线（2026-11-01）。本文既是接口约定，也是实现记录——第六节的验收清单已逐条跑过。
+2026-12-07 起保存走增量（`patch`）+ gzip 请求体，无变化时直接跳过写盘，详见第二节 3。
 :::
 
 ## 一、代码分布
@@ -23,8 +24,9 @@ tags: [站点建设, 前端, 后端]
 | `src/components/board/BoardCanvas.tsx` | 唯一 import Excalidraw 的地方，客户端渲染 + 按需加载样式/字体 |
 | `src/components/board/BoardList.tsx` | 白板列表（搜索、行内「更多操作」菜单改名/删除、可收起）；底部 `footer` 插槽只放保存状态灯 |
 | `src/components/board/SaveIndicator.tsx` | 侧栏底部的保存状态灯（idle 时返回 null，footer 随之隐藏） |
-| `src/utils/boardClient.ts` | 接口封装（本文的调用方） |
+| `src/utils/boardClient.ts` | 接口封装（本文的调用方）；保存请求体 gzip 压缩 |
 | `src/utils/boardFiles.ts` | 图片 data URL 与 `r2:` 引用互转；保存前上传，打开时拉回 |
+| `src/utils/boardPatch.ts` | 增量保存的纯逻辑：轻量签名、基线、diff、体积取舍（`tests/boardPatch.test.mjs` 覆盖） |
 | `src/utils/boardScene.ts` | 场景 JSON 读写、标题与文件名转换、体积上限 |
 | `src/types/boardTypes.ts` | 共享类型 |
 | `plugins/excalidraw-assets/index.js` | 把 Excalidraw 的 CSS 与字体拷到 `assets/excalidraw/<版本>/` |
@@ -47,6 +49,8 @@ tags: [站点建设, 前端, 后端]
 - 登录复用 `/editor/api/unlock` 与 `docs-editor-token`，401 时与私有文档/编辑器一起广播 `docs-editor:unauthorized`。
 - 打开 `/whiteboard` 自动打开最近更新的一块白板；地址栏同步为 `/whiteboard/<文件名>`，刷新/收藏/新标签页都成立。
 - 改动后防抖 **1200ms** 自动保存；侧栏底部状态灯常驻（未保存 / 保存中 / 已保存 / 保存失败 / 别处已修改）。
+- 自动保存**只发增量**：与上次落盘的状态比，只带变化的元素、删除的 id，以及变化了的 `appState`/`files`；增量体积超过整份的 60% 时退回整份。画布没实质变化（只是滚动/选中/hover）时**一个请求都不发**。详见第二节 3。
+- 保存成功后列表就地更新，不再整表重拉；服务端列表取标题走缓存，不再为了 `_title` 把每块板整份读进内存。
 - 保存带 `base_rev` 做乐观并发控制；服务端返回 409 时**暂停自动保存**，提示「载入最新」或「覆盖保存」。
 - 切换白板前强制落盘；关标签页前用 `beforeunload` 提醒 + `keepalive` 请求兜底。
 - 改名 = 改文件名（标题就是文件名主干），路径与标题始终一致；重名时退化为「只改标题」。
@@ -117,24 +121,40 @@ GET /boards/read?path=<相对路径>
 
 ### 3. 保存
 
+请求体三选一，优先级 `patch` > `scene` > `content`（旧协议，仍兼容）：
+
 ```
 POST /boards/save
 Content-Type: application/json
+Content-Encoding: gzip              # 可选；请求体 > 1KB 时前端会压
+Authorization: Bearer <token>
 
 {
   "path": "架构草图.excalidraw",
-  "content": "<场景 JSON 字符串>",
+  "patch": {                        # 增量：只带变了的东西
+    "upserts": [ { "id": "abc", "index": "a4", "version": 12, "...": "..." } ],
+    "deletes": ["def"],             # 消失的元素 id
+    "appState": { "viewBackgroundColor": "#ffffff" },   # 只在变了时带
+    "files": { "f1": { "dataURL": "r2:<sha>.png" } }     # 只在变了时带
+  },
   "title": "架构草图",
   "base_rev": 7
 }
 ```
 
+整份保存（冲突后「覆盖保存」、或增量不划算时）把 `patch` 换成 `"scene": { ...场景对象... }`——**对象直传**，省掉一层「JSON 套 JSON」的转义；`"content": "<场景 JSON 字符串>"` 是旧协议，行为不变。
+
 响应 `200`：
 
 ```json
-{ "ok": true, "rev": 8, "updated_at": "2026-11-01T12:40:00Z" }
+{ "ok": true, "rev": 8, "size": 151512, "unchanged": false, "updated_at": "2026-11-01T12:40:00Z" }
 ```
 
+- **增量语义**：`upserts` 按 `id` 覆盖已有元素或追加新元素，`deletes` 按 `id` 移除（未知 id 直接忽略）。所有元素都带 `index`（Excalidraw 的分数索引）时按 `index` 稳定排序，否则保持原顺序、新元素追加在后。
+- **增量与整份落盘字节完全一致**：服务端两条路径的处理顺序相同（合并 → 外置图片 → 写 `_title` → 原子替换），前端保存成功后用「外置后的原始内容」重建基线即可接着发增量。
+- **`unchanged`**：服务端把最终字节与磁盘当前字节比较，相同则**不写盘、不 bump rev、不重算 `agent.md`**，响应 `unchanged: true`（`rev` 仍是当前值）。前端据此判断「这次保存确实没有改动」。
+- **`Content-Encoding: gzip`**：handler 先解压再走限流（上限卡在解压后的字节数上，防 zip bomb）；未知编码返回 `415`，坏 gzip 返回 `400`。nginx 本身不压请求体，这一步省的是上行带宽。
+- 解压只读到「JSON 文档完整」为止，不强制校验 gzip 尾部 CRC：body 被截断但 JSON 已完整时照常保存（内容无损），中段损坏则 `400`。要发就发完整的 gzip，客户端别在流末尾截断。
 - `base_rev` 与服务端当前 `rev` 不一致 → 返回 **`409`** 且响应体带当前 rev：
 
   ```json
@@ -146,7 +166,8 @@ Content-Type: application/json
 - 文件不存在时返回 `404`（新建走 `/create`，不在这里隐式创建，避免手滑路径写错就在别处生文件）。
 - 写入前把 `title` 同步进场景 JSON 的顶层 `_title`（前端也会写，后端做一次兜底，保证列表标题永远与内容一致）。解析失败时原样保留内容，不把用户数据改成非法 JSON。
 - 若配置了 `BOARD_R2_*`，保存（以及新建、改名）会把 `files` 里的 `data:` URL 换成 `r2:<sha256>.<ext>`，字节写到 R2。没有 data URL 时场景字节原样保留。图床失败返回 `502`，不会把半份引用写进磁盘。未配置时行为与以前一样，图片继续嵌在 JSON 里。
-- 请求体上限在 handler 侧放宽到 32 MB（`content` 经 JSON 转义后可能翻倍），真正的 16 MB 业务上限仍由 store 按 `content` 解码后的字节数把关，超出返回 `413`。
+- 请求体上限在 handler 侧放宽到 32 MB（`content` 经 JSON 转义后可能翻倍），真正的 16 MB 业务上限仍由 store 按解码后的字节数把关，超出返回 `413`。
+- 磁盘上元素缺 `id` 或出现重复 `id` 时增量会被拒绝（返回 `400`），因为按 id 合并会指错对象；这种情况退回整份保存即可。
 
 ### 3b. 图片
 
@@ -231,7 +252,8 @@ POST /boards/delete
 - 写入用「临时文件 + fsync + rename」的原子替换，避免并发/断电写坏文件（白板是纯覆盖写，没有 git 兜底）。临时文件名是 `.tmp-<随机>`，放在板目录里，写盘瞬间不会被 `List` 当成一块白板。
 - 所有写操作共用一把 `writeMu` 串行化（照抄 `privatedocs.Store` 的做法）。
 - `rev` 索引落在 `<root>/.revs.json`。原计划只用内存 map，实现时改成落盘：steward 自更新/重启会让内存归零，正在编辑的标签页下一次自动保存就撞假冲突，而「载入最新」会把未保存的改动丢掉——用一次重启换一次数据丢失不划算。索引损坏或缺失时退化为空（各板从 1 开始），最坏只是多一次冲突提示。改名只挪目录，不改 rev。
-- `GET /boards` 读各目录里的 `board.excalidraw`，再 `json.Unmarshal` 到 `struct{Title string \`json:"_title"\`}` 拿标题（16 MB 上限下可接受）。坏 JSON 不让整页挂掉：标题退回目录名，仍列出来让用户能打开修或删。
+- `GET /boards` 只需要每块板的 `_title`，为此把整份 `board.excalidraw` 读进内存再 `json.Unmarshal` 太浪费（实测 9 块板合计约 900 KB）。现在标题走缓存：按文件的 `size + mtime` 命中，没变就不再读盘。坏 JSON 不让整页挂掉：标题退回目录名，仍列出来让用户能打开修或删。
+- `agent.md`（给 `ssh cat` / grep 用的只读视图）改成**异步**生成：保存时只打脏标记，后台协程防抖 1200ms 后重算，不再让每次保存都多一次 fsync。新建与改名仍同步生成，保证「刚建完就 cat」能看到东西。
 
 ## 四、steward 侧改动
 
@@ -239,7 +261,8 @@ POST /boards/delete
 
 | 文件 | 改动 |
 | --- | --- |
-| `internal/privateboards/store.go`（新增） | `Store`：`root` + `writeMu` + rev 索引；方法 `List / Read / Save / Create / Rename / Delete`，路径校验规则与 `privatedocs` 一致 |
+| `internal/privateboards/store.go`（新增） | `Store`：`root` + `writeMu` + rev 索引；方法 `List / Read / Save / SavePatch / Create / Rename / Delete`，路径校验规则与 `privatedocs` 一致；`commit` 负责「无变化不写盘」与 `agent.md` 异步重算 |
+| `internal/privateboards/patch.go`（新增） | 增量合并：`Patch` 结构、`parseSceneDoc`、`applyPatch`、`sortByIndex` |
 | `internal/handlers/privateboards.go`（新增） | 6 个 handler，`ready()` + `requireSession()` 照抄 `privatedocs.go`；`failBoard()` 把 store 的错误哨兵映射成 404/409/413 |
 | `internal/handlers/router.go` | `Router` 加字段 `privboards *PrivateBoardsHandler`；`NewRouter` 加参数 `privateBoards *privateboards.Store`；注册 6 条路由 |
 | `cmd/steward/main.go` | `privateBoards := privateboards.New("data/private-boards")`，传给 `NewRouter` |
@@ -322,6 +345,11 @@ server {
 | 列表（空库） | `{"boards":[]}` |
 | 新建 → 列表 → 读取 | `rev` 从 1 起，`_title` 已写入内容，列表按更新时间倒序 |
 | 保存（`base_rev` 匹配） | `200`，`rev` +1 |
+| 保存（`content` 旧协议） | `200`，行为与上线时一致 |
+| 保存（`scene` 对象直传） | `200`，落盘字节与 `content` 一致 |
+| 保存（`patch` 增量） | `200`，落盘字节与整份保存**逐字节一致**（随机 40 轮 + 真实白板实测） |
+| 保存（gzip 请求体） | `200`；坏 gzip `400`、未知编码 `415`、解压后超限 `413` |
+| 保存（内容与磁盘相同） | `200`，`unchanged: true`，`rev` 不变、不写盘 |
 | 保存（`base_rev` 过期） | `409` + `{"error":"conflict","rev":N}` |
 | 强制覆盖（`base_rev=-1`） | `200` |
 | 保存不存在的路径 | `404` |
