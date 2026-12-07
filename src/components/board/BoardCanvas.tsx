@@ -10,13 +10,40 @@
  * 这里在画布挂载前注入 <link> 并设置 window.EXCALIDRAW_ASSET_PATH。
  */
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {usePluginData} from '@docusaurus/useGlobalData';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {useColorMode} from '@docusaurus/theme-common';
 import type {BoardCanvasProps, ExcalidrawApi} from '../../types/boardTypes';
 import {ensureScene} from '../../utils/boardScene';
+import {findSceneIssue} from '../../utils/boardValidate';
 import styles from './styles.module.css';
+
+const SCENE_ERROR_PATTERN =
+  /order key|restore|scene|element|excalidraw|invalid|unexpected token/i;
+
+const PAINT_TIMEOUT_MS = 15000;
+
+type BoundaryProps = {
+  onError: (message: string) => void;
+  children: React.ReactNode;
+};
+
+class CanvasErrorBoundary extends React.Component<BoundaryProps, {broken: boolean}> {
+  state = {broken: false};
+
+  static getDerivedStateFromError(): {broken: boolean} {
+    return {broken: true};
+  }
+
+  componentDidCatch(error: unknown): void {
+    this.props.onError(error instanceof Error ? error.message : String(error));
+  }
+
+  render(): React.ReactNode {
+    return this.state.broken ? null : this.props.children;
+  }
+}
 
 type AssetsData = {
   version: string;
@@ -105,6 +132,7 @@ export default function BoardCanvas({
   onChange,
   onReady,
   onLoaded,
+  onError,
   hidden = false,
 }: BoardCanvasProps): React.ReactNode {
   const assets = usePluginData('excalidraw-assets') as AssetsData;
@@ -119,8 +147,21 @@ export default function BoardCanvas({
   const {colorMode} = useColorMode();
   const theme = colorMode === 'dark' ? 'dark' : 'light';
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [issue, setIssue] = useState<string | null>(null);
   const [mod, setMod] = useState<ExcalidrawModule | null>(null);
+  const paintedRef = useRef(false);
+  const reportedRef = useRef(false);
+  const validatedRef = useRef(false);
+
+  const report = useCallback(
+    (message: string) => {
+      if (reportedRef.current) return;
+      reportedRef.current = true;
+      setIssue(message);
+      onError?.(message);
+    },
+    [onError],
+  );
 
   // 整包与样式就绪后通知页面：页面据此把统一的 loading 淡出。
   // 不能只依赖 Suspense 的 fallback —— 那会在「模块已下载但还没渲染」的
@@ -128,6 +169,33 @@ export default function BoardCanvas({
   useEffect(() => {
     if (ready && mod) onLoaded?.();
   }, [ready, mod, onLoaded]);
+
+  useEffect(() => {
+    if (validatedRef.current) return;
+    validatedRef.current = true;
+    const found = findSceneIssue(content);
+    if (found) report(`${found.message}：${found.detail}`);
+  }, [content, report]);
+
+  useEffect(() => {
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (paintedRef.current || reportedRef.current) return;
+      const reason: unknown = event.reason;
+      const message = reason instanceof Error ? reason.message : String(reason);
+      if (!SCENE_ERROR_PATTERN.test(message)) return;
+      report(message);
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, [report]);
+
+  useEffect(() => {
+    if (!ready || !mod || issue) return undefined;
+    const timer = window.setTimeout(() => {
+      if (!paintedRef.current) report('画布迟迟没有完成渲染');
+    }, PAINT_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready, mod, issue, report]);
 
   // 初始场景只取一次：之后内容变化由画布自己管。若每次保存后都用服务端
   // 内容重建 initialData，用户正在画的图会被重置回上一版。
@@ -152,23 +220,14 @@ export default function BoardCanvas({
         setReady(true);
       })
       .catch((err: Error) => {
-        if (!cancelled) setFailed(err.message);
+        if (!cancelled) report(`白板组件加载失败：${err.message}`);
       });
     return () => {
       cancelled = true;
     };
-  }, [fontsPath, stylesheetHref]);
+  }, [fontsPath, stylesheetHref, report]);
 
-  if (failed) {
-    return (
-      <div className={styles.canvasFallback}>
-        <p>白板组件加载失败：{failed}</p>
-        <p className={styles.canvasHint}>
-          刷新页面重试；若持续失败请检查 /assets/excalidraw/ 是否可访问。
-        </p>
-      </div>
-    );
-  }
+  if (issue) return null;
 
   // 等待期间不渲染任何占位：页面的统一 loading 正盖在上面，
   // 这里再画一层文字就会在淡出瞬间露出「第二套样式」。
@@ -178,34 +237,37 @@ export default function BoardCanvas({
 
   return (
     <div className={styles.canvasHost} data-obscured={hidden ? '' : undefined}>
-      <Excalidraw
-        key={path}
-        langCode="zh-CN"
-        theme={theme}
-        initialData={initialRef.current}
-        // 这里不标注参数类型，交给 ExcalidrawProps 的上下文推导：
-        // 上游用的是 OrderedExcalidrawElement / AppState / BinaryFiles，
-        // 手写宽松类型（unknown / Record）会因为逆变而无法赋值。
-        excalidrawAPI={(api) => onReady(api as unknown as ExcalidrawApi)}
-        onChange={(elements, appState, files) => {
-          // 统一走官方序列化器：它会剔除 scrollX/zoom/theme 等仅浏览器字段、
-          // 丢掉已删除元素、把 files（图片 base64）一并带上。
-          // 标题不在这里拼，由页面在保存前用 writeTitle 注入顶层 `_title`。
-          const next = serializeAsJSON(
-            elements as never,
-            appState as never,
-            files as never,
-            'local',
-          );
-          // onChange 也会被「滚动 / 选中 / hover」这类纯视图变化触发，
-          // 只有 elements + files 变了才是真的内容变化，否则会刚存完就变脏、
-          // 无限循环保存。这里拿签名比一次，视图变化直接丢弃。
-          const sig = sceneSignature(next);
-          if (sig === lastSigRef.current) return;
-          lastSigRef.current = sig;
-          onChange(next);
-        }}
-      />
+      <CanvasErrorBoundary onError={report}>
+        <Excalidraw
+          key={path}
+          langCode="zh-CN"
+          theme={theme}
+          initialData={initialRef.current}
+          // 这里不标注参数类型，交给 ExcalidrawProps 的上下文推导：
+          // 上游用的是 OrderedExcalidrawElement / AppState / BinaryFiles，
+          // 手写宽松类型（unknown / Record）会因为逆变而无法赋值。
+          excalidrawAPI={(api) => onReady(api as unknown as ExcalidrawApi)}
+          onChange={(elements, appState, files) => {
+            paintedRef.current = true;
+            // 统一走官方序列化器：它会剔除 scrollX/zoom/theme 等仅浏览器字段、
+            // 丢掉已删除元素、把 files（图片 base64）一并带上。
+            // 标题不在这里拼，由页面在保存前用 writeTitle 注入顶层 `_title`。
+            const next = serializeAsJSON(
+              elements as never,
+              appState as never,
+              files as never,
+              'local',
+            );
+            // onChange 也会被「滚动 / 选中 / hover」这类纯视图变化触发，
+            // 只有 elements + files 变了才是真的内容变化，否则会刚存完就变脏、
+            // 无限循环保存。这里拿签名比一次，视图变化直接丢弃。
+            const sig = sceneSignature(next);
+            if (sig === lastSigRef.current) return;
+            lastSigRef.current = sig;
+            onChange(next);
+          }}
+        />
+      </CanvasErrorBoundary>
     </div>
   );
 }

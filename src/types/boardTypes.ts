@@ -123,6 +123,11 @@ export type BoardCanvasProps = {
    */
   onLoaded?: () => void;
   /**
+   * 画布无法渲染（数据格式错误、整包加载失败、渲染异常）时回调。
+   * 页面据此撤掉 loading，换成错误提示，避免一直转圈。
+   */
+  onError?: (message: string) => void;
+  /**
    * 上面还有 loading 盖着。此时画布不淡入，等 loading 真正开始淡出再露出来，
    * 两者才不会抢帧。
    */

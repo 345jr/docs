@@ -73,6 +73,28 @@
   border-color: var(--ifm-color-primary-dark);
 }
 
+/* 错误提示里的原始报错：等宽字体 + 自动换行，方便直接贴出来排查 */
+.errorDetail {
+  margin: 0;
+  max-width: 42rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--ifm-code-background);
+  color: var(--ifm-color-emphasis-800);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-align: left;
+  word-break: break-word;
+}
+
+.emptyHint {
+  margin: 0;
+  max-width: 32rem;
+  font-size: 0.82rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
 /* 移动端展开侧栏时的遮罩：点一下收回，避免侧栏「卡」在画布上 */
 .sidebarScrim {
   display: none;

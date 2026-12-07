@@ -80,6 +80,9 @@ const MIN_LOADING_MS = 320;
 /** 侧栏「已保存」状态保持多久再淡出（ms）。 */
 const SAVED_HINT_MS = 4000;
 
+/** 画布迟迟没就绪时，多久之后给出提示而不是继续转圈（ms）。 */
+const CANVAS_TIMEOUT_MS = 25000;
+
 type Current = {
   path: string;
   title: string;
@@ -198,6 +201,12 @@ export default function WhiteboardPage(): React.ReactNode {
   const [dialogBusy, setDialogBusy] = useState(false);
   /** 画布样式 + 整包已就绪，Excalidraw 即将渲染。 */
   const [canvasLoaded, setCanvasLoaded] = useState(false);
+  /** 画布渲染失败的原因（数据格式错误 / 加载失败 / 超时），非空时显示错误提示。 */
+  const [canvasError, setCanvasError] = useState<string | null>(null);
+
+  const reportCanvasError = useCallback((message: string) => {
+    setCanvasError(message);
+  }, []);
 
   /**
    * 对话框退场期间沿用最后一次非空的配置。
@@ -429,6 +438,7 @@ export default function WhiteboardPage(): React.ReactNode {
       // 还是上一块的 true，loading 会瞬间被判为「不必显示」而不淡入，
       // 画布则从 0 淡入——看起来就像切换时闪了一下。
       setCanvasLoaded(false);
+      setCanvasError(null);
       // 切板前先把当前改动落盘，避免丢内容
       if (pendingRef.current) {
         const ok = await flush();
@@ -521,7 +531,17 @@ export default function WhiteboardPage(): React.ReactNode {
    *   拉列表 → 读白板（loadingBoard）→ 下载 Excalidraw 整包（canvasLoaded）
    * 任何一段没完成，都由同一个 loading 盖住，视觉上只有一次出现、一次淡出。
    */
-  const waiting = loadingBoard || booting || (!!current && !canvasLoaded);
+  const waiting =
+    loadingBoard || booting || (!!current && !canvasLoaded && !canvasError);
+
+  useEffect(() => {
+    const path = current?.path;
+    if (!path || canvasLoaded || canvasError) return undefined;
+    const timer = window.setTimeout(() => {
+      setCanvasError('白板加载超时，可能是网络较慢或数据异常');
+    }, CANVAS_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [current?.path, canvasLoaded, canvasError]);
 
   /**
    * loading 的最短展示时间。
@@ -589,6 +609,8 @@ export default function WhiteboardPage(): React.ReactNode {
           ...(list || []).filter((b) => b.path !== created.path),
         ]);
         lastPushedRef.current = null;
+        setCanvasLoaded(false);
+        setCanvasError(null);
         setCurrent({
           path: created.path,
           title: created.title || title,
@@ -678,6 +700,8 @@ export default function WhiteboardPage(): React.ReactNode {
     if (!cur) return;
     pendingRef.current = null;
     setStatus('idle');
+    setCanvasLoaded(false);
+    setCanvasError(null);
     try {
       const payload = await readBoard(cur.path, 'ref');
       const content = await hydrateScene(ensureScene(payload.content));
@@ -745,7 +769,7 @@ export default function WhiteboardPage(): React.ReactNode {
 
             <div className={styles.contentCol}>
               <div className={styles.canvasArea}>
-                {current ? (
+                {current && !canvasError ? (
                   <BrowserOnly fallback={null}>
                     {() => (
                       <Suspense fallback={null}>
@@ -757,6 +781,7 @@ export default function WhiteboardPage(): React.ReactNode {
                             apiRef.current = api;
                           }}
                           onLoaded={() => setCanvasLoaded(true)}
+                          onError={reportCanvasError}
                           hidden={canvasHidden}
                         />
                       </Suspense>
@@ -784,6 +809,23 @@ export default function WhiteboardPage(): React.ReactNode {
                       className={styles.emptyAction}
                       onClick={() => setDialog({mode: 'create'})}>
                       新建白板
+                    </button>
+                  </div>
+                ) : null}
+
+                {canvasError ? (
+                  <div className={styles.emptyState}>
+                    <p className={styles.emptyTitle}>这块白板暂时打不开</p>
+                    <p>白板数据有问题，页面没法把它画出来。</p>
+                    <p className={styles.errorDetail}>{canvasError}</p>
+                    <p className={styles.emptyHint}>
+                      可以先重新载入一次；如果还是不行，说明文件内容已损坏，需要修复数据。
+                    </p>
+                    <button
+                      type="button"
+                      className={styles.emptyAction}
+                      onClick={() => void handleReload()}>
+                      重新载入
                     </button>
                   </div>
                 ) : null}
