@@ -303,21 +303,22 @@
   color: var(--ifm-color-danger);
 }
 
-/* 侧栏底部只保留一行保存状态（标题改名已改走行内「更多操作」菜单）。
-   做成“没有独立边框/底色”的一行小字：状态为 idle 时 SaveIndicator 返回 null，
-   容器空了就整块隐藏，不占位也不留空边框。 */
-.sidebarFooter {
-  flex-shrink: 0;
+/* 侧栏顶部右侧只放一行保存状态（标题改名已改走行内「更多操作」菜单）。
+   贴在图标按钮左边、右对齐；状态为 idle 时 SaveIndicator 返回 null，
+   容器空了就整块隐藏，不占位也不把图标按钮挤走。 */
+.sidebarStatus {
+  margin-left: auto;
+  flex-shrink: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 0.3rem;
-  padding: 0 0.75rem 0.5rem;
   min-width: 0;
+  padding-right: 0.25rem;
   background: transparent;
 }
 
-.sidebarFooter:empty {
+.sidebarStatus:empty {
   display: none;
 }
 

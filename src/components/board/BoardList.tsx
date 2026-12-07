@@ -132,7 +132,7 @@ export default function BoardList({
   activePath,
   loading,
   collapsed,
-  footer,
+  headerStatus,
   onSelect,
   onCreate,
   onFit,
@@ -161,6 +161,9 @@ export default function BoardList({
       <div className={styles.sidebarInner}>
         <div className={styles.sidebarHead}>
           <span className={styles.sidebarTitle}>白板</span>
+          {headerStatus ? (
+            <div className={styles.sidebarStatus}>{headerStatus}</div>
+          ) : null}
           <div className={styles.sidebarActions}>
             <button
               type="button"
@@ -221,9 +224,6 @@ export default function BoardList({
             </ul>
           )}
         </div>
-
-        {/* 当前白板信息（保存状态）挂在侧栏底部 */}
-        {footer ? <div className={styles.sidebarFooter}>{footer}</div> : null}
 
         <button
           type="button"

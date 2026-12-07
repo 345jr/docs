@@ -85,11 +85,7 @@ export type BoardListProps = {
   activePath: string | null;
   loading: boolean;
   collapsed: boolean;
-  /**
-   * 侧栏底部插槽：当前白板的标题输入框 + 路径 + 保存状态灯。
-   * 由页面注入——列表只负责位置，不关心标题编辑与保存调度。
-   */
-  footer?: ReactNode;
+  headerStatus?: ReactNode;
   onSelect: (path: string) => void;
   onCreate: () => void;
   /** 适应画布（缩放到全部内容），无打开白板时禁用 */

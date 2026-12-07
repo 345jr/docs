@@ -12,12 +12,6 @@ function relativeTime(ts: number | null): string {
   return `${Math.floor(diff / 3600)} 小时前`;
 }
 
-/**
- * 侧栏底部的保存状态灯。
- *
- * 白板是「边画边存」，没有保存按钮，所以状态必须一直可见：
- * 未保存 / 保存中 / 已保存 / 失败 / 冲突（别处改过）。
- */
 export default function SaveIndicator({
   status,
   savedAt,

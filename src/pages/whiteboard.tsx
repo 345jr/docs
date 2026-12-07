@@ -74,7 +74,7 @@ import styles from './whiteboard.module.css';
  * - 画布只在浏览器加载（BrowserOnly + lazy），样式与字体由
  *   `plugins/excalidraw-assets` 版本化托管，不进全局 styles.css。
  * - 布局是纯左右两栏：左侧栏占满导航栏以下的高度，右侧是画布。没有横贯
- *   整屏的顶栏，标题编辑 / 路径 / 保存状态都挂在侧栏底部的 footer 插槽里。
+ *   整屏的顶栏，标题编辑 / 路径走列表行内菜单，保存状态挂在侧栏顶部右侧。
  * - 边画边存：改动后防抖 1.2s 落盘，侧栏状态灯常驻；切板/关页面前会强制落盘。
  * - 每块白板是真实路径 `/whiteboard/<文件名>`，刷新/收藏/新标签页都成立。
  */
@@ -810,7 +810,7 @@ export default function WhiteboardPage(): React.ReactNode {
               onRename={(b) => setDialog({mode: 'rename', board: b})}
               onDelete={(b) => void handleDelete(b)}
               onToggleCollapse={() => setCollapsed((v) => !v)}
-              footer={
+              headerStatus={
                 <SaveIndicator
                   status={status}
                   savedAt={savedAt}
