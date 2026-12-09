@@ -22,7 +22,7 @@ tags: [站点建设, 前端, 后端]
 | --- | --- |
 | `src/pages/whiteboard.tsx` | 页面：登录门、左右两栏骨架、保存调度、冲突处理 |
 | `src/components/board/BoardCanvas.tsx` | 唯一 import Excalidraw 的地方，客户端渲染 + 按需加载样式/字体 |
-| `src/components/board/BoardList.tsx` | 白板列表（搜索、行内「更多操作」菜单改名/删除、可收起）；底部 `footer` 插槽只放保存状态灯 |
+| `src/components/board/BoardList.tsx` | 白板列表（搜索、行内「更多操作」菜单改名/删除/精选、精选分组与拖拽排序、可收起）；底部 `footer` 插槽只放保存状态灯 |
 | `src/components/board/SaveIndicator.tsx` | 侧栏底部的保存状态灯（idle 时返回 null，footer 随之隐藏） |
 | `src/utils/boardClient.ts` | 接口封装（本文的调用方）；保存请求体 gzip 压缩 |
 | `src/utils/boardFiles.ts` | 图片 data URL 与 `r2:` 引用互转；保存前上传，打开时拉回 |
@@ -57,6 +57,7 @@ tags: [站点建设, 前端, 后端]
 - 布局是纯左右两栏：左侧栏占满导航栏以下的高度，右侧是画布；原来横贯整屏的顶栏已移除，只保留侧栏底部一行保存状态。
 - 侧栏视觉与私有文档（`DocSidebar`）逐项对齐：滚动容器挂 `menu thin-scrollbar`、菜单项内边距/圆角走 Infima 变量、侧栏底色透明、收起按钮四边描边 + 双人字箭头、收起态整列内容 `visibility: hidden` 并在窄列上盖满高的展开按钮。
 - 改名走列表行内「更多操作」菜单（Base UI `Menu`，Portal 到 body）。早先手写的 absolute 菜单挂在 `static` 的 `<li>` 上会相对 `aside` 定位、落到侧栏底部之外并被 `overflow: hidden` + `clip-path: inset(0)` 裁掉，表现就是「点三个点没反应」。
+- 行内菜单除重命名、删除外还有「精选」：加进精选后该板从平铺列表移到侧栏顶部的「精选」分组（王冠图标 + 金色小标题），分组内可拖拽调整顺序；已精选的板菜单项变为「取消精选」。
 - 深色模式跟随站点 `colorMode`；窄屏侧栏默认收起，选中白板后自动收起。
 - 加载链路上的三个阶段（拉列表 / 读白板 / 下载 Excalidraw 整包）共用一个 `CanvasLoading` 组件，只换文案；它常驻 DOM、靠 `data-hidden` 交叉淡出，画布则在 `data-obscured` 解除后才淡入，全程无中间占位切换。
 - 地址栏同步用 `history.replaceState` 而非 `history.replace`：`/whiteboard` 与 `/whiteboard/*` 是两条独立路由，后者会让整页卸载重建（state 归零、列表重拉、画布重挂），正是「切换时闪一下」的根因。
@@ -87,13 +88,14 @@ GET /boards
       "path": "架构草图.excalidraw",
       "title": "架构草图",
       "size": 18342,
-      "updated_at": "2026-11-01T12:34:56Z"
+      "updated_at": "2026-11-01T12:34:56Z",
+      "featured": true
     }
   ]
 }
 ```
 
-- 按 `updated_at` **降序**（前端直接照序渲染，不再排序）。
+- **精选在前**：`featured: true` 的板子按精选顺序排在列表最前面，其余按 `updated_at` **降序**（前端直接照序渲染，不再排序）。
 - `title` 取自场景 JSON 顶层 `_title`；缺失时退回文件名去扩展名。
 - `size` 为字节数。`updated_at` 用 RFC3339（前端 `new Date()` 解析）。
 
@@ -242,7 +244,38 @@ POST /boards/delete
 { "path": "架构草图.excalidraw" }
 ```
 
-响应 `200`：`{ "ok": true }`。不存在返回 `404`。
+响应 `200`：`{ "ok": true }`。不存在返回 `404`。删除时同步把精选记录一起去掉。
+
+### 7. 精选
+
+加进 / 移出精选分组：
+
+```
+POST /boards/pin
+
+{ "path": "架构草图.excalidraw", "featured": true }
+```
+
+响应 `200`：`{ "ok": true, "paths": ["架构草图.excalidraw", "零号白板.excalidraw"] }`
+
+- `featured: true` 时把这块板插到精选**最前面**（刚精选的排第一）；已精选的重复调用不重复添加。
+- `featured: false` 时移出精选，`paths` 是移除后的顺序。
+- 返回的 `paths` 就是最新的精选顺序，前端直接据此重排列表。
+- 板不存在 → `404`；缺 `path` 或 `featured` → `400`。
+
+精选组内拖拽排序（整表重写）：
+
+```
+POST /boards/pins
+
+{ "paths": ["零号白板.excalidraw", "架构草图.excalidraw"] }
+```
+
+响应 `200`：`{ "ok": true, "paths": [...] }`
+
+- 顺序即精选分组内的展示顺序。不存在的板会被静默丢掉（响应里的 `paths` 已过滤），避免删板后留下空条目。
+- 非 `.excalidraw` 或越界路径 → `400`。
+- 精选记录落在 `data/private-boards/.pins.json`（点开头，不会被 `List` 当成白板），进程重启/换机器都保留；改名时记录跟着改，删除时自动清掉。
 
 ## 三、存储与安全约束
 
@@ -255,6 +288,7 @@ POST /boards/delete
 - 写入用「临时文件 + fsync + rename」的原子替换，避免并发/断电写坏文件（白板是纯覆盖写，没有 git 兜底）。临时文件名是 `.tmp-<随机>`，放在板目录里，写盘瞬间不会被 `List` 当成一块白板。
 - 所有写操作共用一把 `writeMu` 串行化（照抄 `privatedocs.Store` 的做法）。
 - `rev` 索引落在 `<root>/.revs.json`。原计划只用内存 map，实现时改成落盘：steward 自更新/重启会让内存归零，正在编辑的标签页下一次自动保存就撞假冲突，而「载入最新」会把未保存的改动丢掉——用一次重启换一次数据丢失不划算。索引损坏或缺失时退化为空（各板从 1 开始），最坏只是多一次冲突提示。改名只挪目录，不改 rev。
+- 精选列表落在 `<root>/.pins.json`，结构是 `{"paths":["板名.excalidraw", ...]}`。列表、改名、删除都读同一份内存缓存（懒加载一次），写的时候原子替换；删除板子顺带清掉对应条目，改名把旧路径换成新路径，所以不会有指向已经不存在的板的悬空记录（即便手工改坏了，`List` 与 `SetPins` 也会跳过不存在的板）。
 - `GET /boards` 只需要每块板的 `_title`，为此把整份 `board.excalidraw` 读进内存再 `json.Unmarshal` 太浪费（实测 9 块板合计约 900 KB）。现在标题走缓存：按文件的 `size + mtime` 命中，没变就不再读盘。坏 JSON 不让整页挂掉：标题退回目录名，仍列出来让用户能打开修或删。
 - `agent.md`（给 `ssh cat` / grep 用的只读视图）改成**异步**生成：保存时只打脏标记，后台协程防抖 1200ms 后重算，不再让每次保存都多一次 fsync。新建与改名仍同步生成，保证「刚建完就 cat」能看到东西。
 
@@ -359,6 +393,10 @@ server {
 | 改名（换路径 / 只改标题） | `200`，`rev` 跟着走 |
 | 改名到已存在的名字 | `409` |
 | 删除 → 再删 | `200` → `404` |
+| 精选 → 列表 | `200`；`featured: true` 且排在最前 |
+| 精选重复添加 / 取消精选 | 顺序不变 / 移出精选 |
+| 重写精选顺序 | `200`；列表按新顺序，不存在的板被丢掉 |
+| 改名 / 删除精选中的板 | 精选记录跟着改 / 自动清掉 |
 | 路径逃逸（`../../etc/passwd`） | `400` |
 | 非 `.excalidraw` 扩展名 | `400` |
 | 2 MB / 15 MB 内容 | `200`（验证 nginx 32 MB 生效） |

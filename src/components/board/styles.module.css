@@ -244,6 +244,93 @@
   text-overflow: ellipsis;
 }
 
+/* 精选行的行首小皇冠：金色但压低饱和度，不抢标题 */
+.rowCrown {
+  margin-right: 0.3rem;
+  vertical-align: -1px;
+  color: #b8860b;
+}
+
+:global([data-theme='dark']) .rowCrown {
+  color: #e8c15a;
+}
+
+/* ── 精选分组 ─────────────────────────────────────── */
+
+/* 金色只在本文件的这两处出现：分组小标题、菜单里的「精选」。
+   浅色模式用偏暗的金棕保证白底对比度，深色模式换成亮金。 */
+.featuredGroup {
+  margin-bottom: 0.35rem;
+}
+
+.featuredHead {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem 0.25rem;
+  font-size: 0.72rem;
+  font-weight: var(--ifm-font-weight-bold);
+  letter-spacing: 0.14em;
+  color: #a17a12;
+}
+
+:global([data-theme='dark']) .featuredHead {
+  color: #e8c15a;
+}
+
+.featuredHead svg {
+  flex-shrink: 0;
+}
+
+/* 精选组和普通列表之间留一道呼吸，不然两段黏成一张长表 */
+.restList {
+  padding-top: 0.15rem;
+}
+
+/* ── 精选组内拖拽排序 ─────────────────────────────── */
+
+.dragRow {
+  cursor: grab;
+}
+
+.dragRow:active {
+  cursor: grabbing;
+}
+
+.dragging {
+  opacity: 0.45;
+}
+
+/* 落点用一条金色细线表示：插到目标行的上方或下方 */
+.dropTarget {
+  position: relative;
+}
+
+.dropBefore::before,
+.dropAfter::after {
+  content: '';
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  height: 2px;
+  border-radius: 2px;
+  background: #b8901f;
+  pointer-events: none;
+}
+
+.dropBefore::before {
+  top: -1px;
+}
+
+.dropAfter::after {
+  bottom: -1px;
+}
+
+:global([data-theme='dark']) .dropBefore::before,
+:global([data-theme='dark']) .dropAfter::after {
+  background: #e8c15a;
+}
+
 .rowMeta {
   font-size: 0.72rem;
   font-weight: var(--ifm-font-weight-normal);
@@ -297,6 +384,33 @@
 .menuItem:hover,
 .menuItem[data-highlighted] {
   background: var(--ifm-color-emphasis-100);
+}
+
+/* 带图标的菜单项（「精选」）：图标和文字排一行 */
+.menuItemRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.menuItemFeatured {
+  color: #a17a12;
+}
+
+:global([data-theme='dark']) .menuItemFeatured {
+  color: #e8c15a;
+}
+
+.menuItemFeatured:hover,
+.menuItemFeatured[data-highlighted] {
+  color: #a17a12;
+  background: rgb(184 134 11 / 12%);
+}
+
+:global([data-theme='dark']) .menuItemFeatured:hover,
+:global([data-theme='dark']) .menuItemFeatured[data-highlighted] {
+  color: #e8c15a;
+  background: rgb(232 193 90 / 14%);
 }
 
 .menuItemDanger {

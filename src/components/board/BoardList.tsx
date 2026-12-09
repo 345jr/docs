@@ -38,6 +38,27 @@ function IconDots() {
   );
 }
 
+/** 皇冠：精选分组的小标题与「精选」菜单项共用。 */
+function IconCrown({className}: {className?: string}) {
+  return (
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}>
+      <path
+        d="M2 12 2.9 5.6 5.4 8 8 3.6 10.6 8 13.1 5.6 14 12Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M2 12h12" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function IconFit() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -66,17 +87,76 @@ function IconArrow() {
   );
 }
 
+/**
+ * 精选分组内拖拽：把 `from` 插到 `to` 的前面或后面，返回新的路径顺序。
+ * 只调整精选组内相对顺序，普通列表不参与。
+ */
+function reorderFeatured(
+  list: BoardSummary[],
+  from: string,
+  to: string,
+  after: boolean,
+): string[] {
+  const moving = list.find((b) => b.path === from);
+  if (!moving) return list.map((b) => b.path);
+  const rest = list.filter((b) => b.path !== from);
+  let index = rest.findIndex((b) => b.path === to);
+  if (index < 0) return list.map((b) => b.path);
+  if (after) index += 1;
+  const next = [...rest.slice(0, index), moving, ...rest.slice(index)];
+  return next.map((b) => b.path);
+}
+
 type RowProps = {
   board: BoardSummary;
   active: boolean;
   onSelect: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onFeature: () => void;
+  /** 精选行才挂拖拽；普通行留空 */
+  draggable?: boolean;
+  dragging?: boolean;
+  dropEdge?: 'before' | 'after' | null;
+  onDragStart?: (e: React.DragEvent<HTMLLIElement>) => void;
+  onDragOver?: (e: React.DragEvent<HTMLLIElement>) => void;
+  onDragLeave?: (e: React.DragEvent<HTMLLIElement>) => void;
+  onDrop?: (e: React.DragEvent<HTMLLIElement>) => void;
+  onDragEnd?: (e: React.DragEvent<HTMLLIElement>) => void;
 };
 
-function BoardRow({board, active, onSelect, onRename, onDelete}: RowProps) {
+function BoardRow({
+  board,
+  active,
+  onSelect,
+  onRename,
+  onDelete,
+  onFeature,
+  draggable,
+  dragging,
+  dropEdge,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+}: RowProps) {
   return (
-    <li className="menu__list-item">
+    <li
+      className={clsx(
+        'menu__list-item',
+        draggable && styles.dragRow,
+        dragging && styles.dragging,
+        dropEdge && styles.dropTarget,
+        dropEdge === 'before' && styles.dropBefore,
+        dropEdge === 'after' && styles.dropAfter,
+      )}
+      draggable={draggable || undefined}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}>
       <div className={clsx(styles.row, active && styles.rowActive)}>
         {/* 用 Infima 的 menu__link 类名，hover / active / 缩进直接继承文档站样式 */}
         <button
@@ -85,7 +165,12 @@ function BoardRow({board, active, onSelect, onRename, onDelete}: RowProps) {
           onClick={onSelect}
           title={board.path}
           aria-current={active ? 'page' : undefined}>
-          <span className={styles.rowTitle}>{board.title}</span>
+          <span className={styles.rowTitle}>
+            {board.featured ? (
+              <IconCrown className={styles.rowCrown} />
+            ) : null}
+            {board.title}
+          </span>
           <span className={styles.rowMeta}>
             {formatTime(board.updated_at)}
             {board.size > 1024 * 1024 ? ` · ${formatBytes(board.size)}` : ''}
@@ -106,6 +191,16 @@ function BoardRow({board, active, onSelect, onRename, onDelete}: RowProps) {
               sideOffset={4}
               align="end">
               <Menu.Popup className={styles.menu}>
+                <Menu.Item
+                  className={clsx(
+                    styles.menuItem,
+                    styles.menuItemRow,
+                    !board.featured && styles.menuItemFeatured,
+                  )}
+                  onClick={onFeature}>
+                  {!board.featured ? <IconCrown /> : null}
+                  {board.featured ? '取消精选' : '精选'}
+                </Menu.Item>
                 <Menu.Item className={styles.menuItem} onClick={onRename}>
                   重命名
                 </Menu.Item>
@@ -126,6 +221,8 @@ function BoardRow({board, active, onSelect, onRename, onDelete}: RowProps) {
 /**
  * 白板侧栏：与在线编辑的文件树同款视觉（Infima menu 观感 + 可收起）。
  * 平铺列表而非目录树——白板一开始就不做分类，路径只有一层。
+ * 被精选的板子从平铺列表里拎出来，单独放「精选」分组（王冠 + 金色小标题），
+ * 组内支持拖拽调整顺序。
  */
 export default function BoardList({
   boards,
@@ -138,6 +235,8 @@ export default function BoardList({
   onFit,
   onRename,
   onDelete,
+  onFeature,
+  onReorderFeatured,
   onToggleCollapse,
 }: BoardListProps): React.ReactNode {
   const [keyword, setKeyword] = useState('');
@@ -146,6 +245,14 @@ export default function BoardList({
   useEffect(() => {
     if (!loading && boards) setReadyOnce(true);
   }, [loading, boards]);
+
+  /** 正在拖的精选行，以及落点（`after` 表示插到目标后面）。 */
+  const [drag, setDrag] = useState<{
+    path: string;
+    over: string | null;
+    after: boolean;
+  } | null>(null);
+
   const shown = useMemo(() => {
     const list = boards || [];
     const k = keyword.trim().toLowerCase();
@@ -155,6 +262,75 @@ export default function BoardList({
         b.title.toLowerCase().includes(k) || b.path.toLowerCase().includes(k),
     );
   }, [boards, keyword]);
+
+  // 服务端已经把精选排在最前，这里只按标记分组，顺序原样保留
+  const featured = useMemo(
+    () => shown.filter((b) => b.featured === true),
+    [shown],
+  );
+  const rest = useMemo(() => shown.filter((b) => b.featured !== true), [shown]);
+
+  const startDrag = (board: BoardSummary) => (e: React.DragEvent<HTMLLIElement>) => {
+    e.dataTransfer.effectAllowed = 'move';
+    // 有的浏览器不带 data 就不给拖，占位一个 path
+    e.dataTransfer.setData('text/plain', board.path);
+    setDrag({path: board.path, over: null, after: false});
+  };
+
+  const overRow = (board: BoardSummary) => (e: React.DragEvent<HTMLLIElement>) => {
+    if (!drag || drag.path === board.path) return;
+    // 不 preventDefault 就不会触发 drop
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rect = e.currentTarget.getBoundingClientRect();
+    const after = e.clientY > rect.top + rect.height / 2;
+    if (drag.over !== board.path || drag.after !== after) {
+      setDrag({...drag, over: board.path, after});
+    }
+  };
+
+  const leaveRow = (board: BoardSummary) => () => {
+    if (drag?.over !== board.path) return;
+    setDrag({...drag, over: null});
+  };
+
+  const dropRow = (board: BoardSummary) => (e: React.DragEvent<HTMLLIElement>) => {
+    e.preventDefault();
+    if (!drag) return;
+    const {path, after} = drag;
+    setDrag(null);
+    if (path === board.path) return;
+    const order = reorderFeatured(featured, path, board.path, after);
+    onReorderFeatured(order);
+  };
+
+  const endDrag = () => setDrag(null);
+
+  const featuredRow = (board: BoardSummary) => (
+    <BoardRow
+      key={board.path}
+      board={board}
+      active={board.path === activePath}
+      onSelect={() => onSelect(board.path)}
+      onRename={() => onRename(board)}
+      onDelete={() => onDelete(board)}
+      onFeature={() => onFeature(board, !board.featured)}
+      draggable
+      dragging={drag?.path === board.path}
+      dropEdge={
+        drag && drag.over === board.path && drag.path !== board.path
+          ? drag.after
+            ? 'after'
+            : 'before'
+          : null
+      }
+      onDragStart={startDrag(board)}
+      onDragOver={overRow(board)}
+      onDragLeave={leaveRow(board)}
+      onDrop={dropRow(board)}
+      onDragEnd={endDrag}
+    />
+  );
 
   return (
     <aside className={clsx(styles.sidebar, collapsed && styles.sidebarCollapsed)}>
@@ -210,18 +386,41 @@ export default function BoardList({
                 : '还没有白板。点右上角 + 新建一块。'}
             </p>
           ) : (
-            <ul className={clsx('menu__list', readyOnce && styles.sidebarList)}>
-              {shown.map((b) => (
-                <BoardRow
-                  key={b.path}
-                  board={b}
-                  active={b.path === activePath}
-                  onSelect={() => onSelect(b.path)}
-                  onRename={() => onRename(b)}
-                  onDelete={() => onDelete(b)}
-                />
-              ))}
-            </ul>
+            <>
+              {featured.length > 0 ? (
+                <div className={styles.featuredGroup}>
+                  <div className={styles.featuredHead}>
+                    <IconCrown />
+                    <span>精选</span>
+                  </div>
+                  <ul
+                    className={clsx('menu__list', readyOnce && styles.sidebarList)}
+                    aria-label="精选">
+                    {featured.map(featuredRow)}
+                  </ul>
+                </div>
+              ) : null}
+              {rest.length > 0 ? (
+                <ul
+                  className={clsx(
+                    'menu__list',
+                    readyOnce && styles.sidebarList,
+                    featured.length > 0 && styles.restList,
+                  )}>
+                  {rest.map((b) => (
+                    <BoardRow
+                      key={b.path}
+                      board={b}
+                      active={b.path === activePath}
+                      onSelect={() => onSelect(b.path)}
+                      onRename={() => onRename(b)}
+                      onDelete={() => onDelete(b)}
+                      onFeature={() => onFeature(b, !b.featured)}
+                    />
+                  ))}
+                </ul>
+              ) : null}
+            </>
           )}
         </div>
 

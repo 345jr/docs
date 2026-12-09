@@ -11,6 +11,8 @@
  *   POST   /docs-api/boards/save       保存（带 base_rev 做并发检测）
  *   POST   /docs-api/boards/create     新建（空场景）
  *   POST   /docs-api/boards/rename     改名 / 移动
+ *   POST   /docs-api/boards/pin        加进 / 移出精选
+ *   POST   /docs-api/boards/pins       整体重写精选顺序（拖拽排序）
  *   POST   /docs-api/boards/delete     删除
  *
  * 接口约定详见 docs/project-iteration/private-whiteboard-api.md。
@@ -94,7 +96,7 @@ async function call(path: string, options: CallOptions = {}): Promise<any> {
   return data;
 }
 
-/** 白板列表（按 updated_at 降序）。 */
+/** 白板列表（精选在前，其余按 updated_at 降序）。 */
 export async function fetchBoards(): Promise<BoardSummary[]> {
   const data = await call('');
   return data.boards || [];
@@ -257,4 +259,22 @@ export function renameBoard({path, newPath, title}: RenameBoardArgs): Promise<{
 /** 删除白板。 */
 export function deleteBoard(path: string): Promise<{ok: boolean}> {
   return call('/delete', {method: 'POST', body: {path}});
+}
+
+/**
+ * 加进（`featured=true`，排在最前）或移出精选分组。
+ * 返回更新后的精选顺序，前端据此直接重排列表。
+ */
+export async function setBoardFeatured(
+  path: string,
+  featured: boolean,
+): Promise<string[]> {
+  const data = await call('/pin', {method: 'POST', body: {path, featured}});
+  return data.paths || [];
+}
+
+/** 整体重写精选顺序（拖拽排序）。返回落盘后的顺序（不存在的板会被丢掉）。 */
+export async function saveFeaturedOrder(paths: string[]): Promise<string[]> {
+  const data = await call('/pins', {method: 'POST', body: {paths}});
+  return data.paths || [];
 }

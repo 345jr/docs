@@ -14,7 +14,7 @@ import type {Scene} from '../utils/boardPatch';
 
 // ── 后端数据 ─────────────────────────────────────────
 
-/** `GET /boards` 返回的一行。按 `updated_at` 降序，前端直接照序渲染。 */
+/** `GET /boards` 返回的一行。精选的排在最前（顺序即精选顺序），其余按 `updated_at` 降序。 */
 export type BoardSummary = {
   /** 相对私有白板根目录的路径，形如 `2026-11-01-架构图.excalidraw` */
   path: string;
@@ -24,6 +24,8 @@ export type BoardSummary = {
   size: number;
   /** RFC3339，用于列表的「更新于」与排序 */
   updated_at: string;
+  /** 是否在「精选」分组里；老后端不返回该字段，按 false 处理 */
+  featured?: boolean;
 };
 
 /** `GET /boards/read` 返回体：场景 JSON 原文 + 标题 + 版本号。 */
@@ -92,6 +94,10 @@ export type BoardListProps = {
   onFit: () => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
+  /** 加进 / 移出精选分组 */
+  onFeature: (board: BoardSummary, featured: boolean) => void;
+  /** 精选分组内拖拽排序：按新顺序整体提交 */
+  onReorderFeatured: (paths: string[]) => void;
   onToggleCollapse: () => void;
 };
 
