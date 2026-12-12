@@ -1,5 +1,3 @@
-/* 在线编辑页面样式 */
-
 .shell {
   --editor-subbar-height: 48px;
   display: flex;
@@ -19,8 +17,6 @@
   flex-direction: column;
   min-width: 0;
 }
-
-/* ── 子顶部栏 ─────────────────────────────────────── */
 
 .subbar {
   display: flex;
@@ -99,8 +95,6 @@
   cursor: default;
 }
 
-/* ── 顶栏构建状态 ─────────────────────────────────── */
-
 .noUpdate {
   margin-left: 0.4rem;
   font-size: 0.8rem;
@@ -108,12 +102,8 @@
   white-space: nowrap;
 }
 
-/* 登录样式已抽到 src/components/LoginForm/styles.module.css，两边共用 */
-
-/* ── 侧边栏 ───────────────────────────────────────── */
-
 .sidebar {
-  width: 300px; /* 与文档站 --doc-sidebar-width 一致 */
+  width: 300px;
   flex-shrink: 0;
   position: relative;
   border-right: 1px solid var(--ifm-toc-border-color);
@@ -126,7 +116,6 @@
   transition: width var(--ifm-transition-fast) ease;
 }
 
-/* 内层固定宽度：收起时外层只做裁切，内容不回流，避免文字被挤压 */
 .sidebarInner {
   width: 300px;
   flex: 1;
@@ -145,7 +134,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0.5rem; /* 对齐文档站 .menu 的内边距 */
+  padding: 0.5rem;
   font-weight: var(--ifm-font-weight-semibold);
 }
 
@@ -156,7 +145,6 @@
   }
 }
 
-/* Infima 的 menu__link 面向 <a> 设计，用在 <button> 上需要补齐 */
 .sidebarScroll :global(button.menu__link) {
   width: 100%;
   text-align: left;
@@ -168,7 +156,6 @@
   flex-shrink: 0;
 }
 
-/* 折叠动画：对齐文档站 Collapsible 的高度过渡 */
 .collapsibleBody {
   display: grid;
   grid-template-rows: 1fr;
@@ -184,7 +171,6 @@
   overflow: hidden;
 }
 
-/* Infima 默认对折叠菜单 height:0 立即生效，会让动画失效，这里还原交给 grid 控制 */
 .sidebarScroll :global(.menu__list-item--collapsed .menu__list) {
   height: auto;
 }
@@ -196,7 +182,7 @@
 }
 
 .sidebarCollapsed {
-  width: 30px; /* 对齐文档站 --doc-sidebar-hidden-width */
+  width: 30px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -205,7 +191,6 @@
   }
 }
 
-/* 对齐文档站 DocSidebar/Desktop/CollapseButton：底部通栏 + IconArrow 旋转 180° */
 .collapseBtnIcon {
   transform: rotate(180deg);
   margin-top: 4px;
@@ -238,7 +223,6 @@
   background-color: rgb(255 255 255 / 10%);
 }
 
-/* 对齐文档站 ExpandButton：铺满收起后的 30px 竖条 */
 .expandBtn {
   position: absolute;
   top: 0;
@@ -269,10 +253,7 @@
 }
 
 .expandBtnIcon {
-  /* 箭头朝右，与文档站展开按钮一致 */
 }
-
-/* 旧的树样式已移除：改为复用 Infima 菜单类（menu__list / menu__link / menu__caret） */
 
 .dirtyBadge {
   padding: 0.1rem 0.4rem;
@@ -282,10 +263,6 @@
   color: var(--ifm-color-black);
   white-space: nowrap;
 }
-
-/* .file / .active 样式已移除，激活态由 Infima 的 menu__link--active 提供 */
-
-/* ── 主区域 ───────────────────────────────────────── */
 
 .main {
   flex: 1;
@@ -310,7 +287,6 @@
   white-space: nowrap;
 }
 
-/* 私有标记：小圆角色块 + 线性锁图标（不用胶囊边框） */
 .pvBadge {
   display: inline-flex;
   align-items: center;
@@ -327,7 +303,6 @@
   flex-shrink: 0;
 }
 
-/* 私有模式切换按钮（侧边栏底部，收起按钮上方） */
 .pvModeBtn {
   height: 38px;
   width: 100%;
@@ -361,8 +336,6 @@
 .spacer {
   flex: 1;
 }
-
-/* ── 按钮 ─────────────────────────────────────────── */
 
 .btn,
 .btnPrimary,
@@ -407,8 +380,6 @@
   background: var(--ifm-color-danger);
   color: var(--ifm-color-white);
 }
-
-/* ── 表单 ─────────────────────────────────────────── */
 
 .form {
   display: flex;
@@ -456,8 +427,6 @@
   margin-top: 0.5rem;
 }
 
-/* ── 编辑区布局（中间内容 + 右侧元信息）────────────── */
-
 .editorRow {
   display: flex;
   align-items: flex-start;
@@ -496,8 +465,6 @@
   letter-spacing: 0.06em;
   color: var(--ifm-color-emphasis-600);
 }
-
-/* ── 元信息模态框 ─────────────────────────────────── */
 
 .modalBackdrop {
   position: fixed;
@@ -572,8 +539,6 @@
   overscroll-behavior: contain;
 }
 
-/* ── 锚点目录 ─────────────────────────────────────── */
-
 .toc {
   display: flex;
   flex-direction: column;
@@ -617,8 +582,6 @@
   box-shadow: inset 2px 0 0 var(--ifm-color-primary);
 }
 
-/* ── 文章信息表单 ─────────────────────────────────── */
-
 .locRow {
   display: flex;
   flex-direction: column;
@@ -640,8 +603,6 @@
 .msgField {
   margin-top: 0.7rem;
 }
-
-/* ── Base UI Select ───────────────────────────────── */
 
 .selectTrigger {
   display: flex;
@@ -721,8 +682,6 @@
 .selectItemText {
   grid-column: 2;
 }
-
-/* ── 标签输入 ─────────────────────────────────────── */
 
 .tagsField {
   display: flex;
@@ -810,8 +769,6 @@
   background: var(--ifm-color-danger);
 }
 
-/* ── 元信息弹窗底部操作 ───────────────────────────── */
-
 .modalFooter {
   display: flex;
   justify-content: flex-end;
@@ -819,8 +776,6 @@
   padding: 0.75rem 1.25rem 1.1rem;
   border-top: 1px solid var(--ifm-color-emphasis-200);
 }
-
-/* ── 编辑区 ───────────────────────────────────────── */
 
 .toolbar {
   display: flex;
@@ -871,12 +826,10 @@
   padding: 0.5rem 0;
 }
 
-/* 富文本区定位上下文：假光标（SmoothCaret）相对它绝对定位 */
 .richWrap {
   position: relative;
 }
 
-/* 假光标启用时才藏原生光标：触屏设备不用假光标，原生光标必须保留 */
 .richWrap[data-smooth-caret='on'] :global(.tiptap-content) {
   caret-color: transparent;
 }
@@ -901,7 +854,6 @@
   line-height: 1.6;
 }
 
-/* ProseMirror 内容区（全局类名） */
 :global(.tiptap-content) {
   padding: 1rem 0.25rem 45vh;
   outline: none;
@@ -958,8 +910,6 @@
 :global(.tiptap-content .column-resize-handle) {
   background: var(--ifm-color-primary);
 }
-
-/* ── 提示 / 状态 ──────────────────────────────────── */
 
 .error {
   color: var(--ifm-color-danger);
@@ -1031,8 +981,6 @@
     max-width: 30vw;
   }
 }
-
-/* ── 排序管理模态框 ────────────────────────────────── */
 
 .sortModal {
   width: min(1180px, 94vw);
@@ -1142,7 +1090,6 @@
   min-height: 0;
   background: var(--ifm-background-surface-color);
   overflow: hidden;
-  /* 把 React Flow 默认主题变量对齐到 Docusaurus 主题色，控件/迷你地图自动跟随。 */
   --xy-background-pattern-dots-color-default: var(--ifm-color-emphasis-300);
   --xy-controls-button-background-color-default: var(--ifm-background-surface-color);
   --xy-controls-button-background-color-hover-default: var(--ifm-color-emphasis-100);
@@ -1156,7 +1103,6 @@
   --xy-selection-border-default: 1px dashed var(--ifm-color-primary);
 }
 
-/* 松手重排后，节点位置与容器尺寸平滑过渡（拖拽中的节点不参与，避免跟手迟滞）。 */
 .flowWrap :global(.react-flow__node) {
   transition:
     transform 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
@@ -1182,7 +1128,6 @@
   cursor: grabbing;
 }
 
-/* 顶部拖拽提示胶囊：显示当前会落入的分类。 */
 .dragHint {
   position: absolute;
   top: 12px;
@@ -1258,7 +1203,6 @@
     0 18px 40px rgba(0, 0, 0, 0.22);
 }
 
-/* 落点容器：虚线高亮 + 呼吸光晕，提示松手后归入该分类。 */
 .catBoxDrop {
   border-color: var(--ifm-color-primary);
   border-style: dashed;
@@ -1432,9 +1376,6 @@
   flex-shrink: 0;
 }
 
-/* ── 禅模式（纯前端专注编辑）────────────────────────── */
-
-/* 隐藏文档站导航栏：由页面在 <html> 上挂 editor-zen 类控制 */
 :global(html.editor-zen .navbar) {
   display: none;
 }
@@ -1448,7 +1389,6 @@
   padding: 0 1.5rem 4rem;
 }
 
-/* 禅模式顶栏：路径 + 元信息/保存等操作 + 退出，吸顶常驻 */
 .zenBar {
   position: sticky;
   top: 0;
@@ -1470,7 +1410,6 @@
   display: none;
 }
 
-/* 文章居中：与文档站正文宽度对齐 */
 .zenRow {
   justify-content: center;
   width: 100%;
@@ -1484,7 +1423,6 @@
   margin: 0 auto;
 }
 
-/* 富文本工具栏成为内容区的顶部栏：紧贴禅模式栏吸顶 */
 .zenMain .toolbar {
   top: var(--zen-bar-height);
   margin: 0 -1.5rem;

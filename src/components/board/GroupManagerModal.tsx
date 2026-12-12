@@ -33,17 +33,9 @@ import {
 } from './boardGroupIcons';
 import styles from './styles.module.css';
 
-/**
- * 分组管理模态框：新建 / 编辑（名称、图标、颜色）/ 删除自定义分组，拖拽调整分组顺序。
- *
- * 模态框只改「分组表」这一份草稿，点「保存」时整表交给页面提交；
- * 删掉分组不需要额外处理归属——后端会把指向已删分组的成员散成「无分组」。
- */
-
 type Props = {
   open: boolean;
   groups: BoardGroup[];
-  /** 每个分组里的白板数量（删除前提示用） */
   counts: Record<string, number>;
   onCancel: () => void;
   onSave: (groups: BoardGroup[]) => void;
@@ -98,7 +90,6 @@ function IconTrash() {
 }
 
 type FormProps = {
-  /** 传了就是编辑现有分组，不传就是新建 */
   initial?: BoardGroup;
   submitLabel: string;
   onSubmit: (group: BoardGroup) => void;
@@ -290,7 +281,6 @@ export default function GroupManagerModal({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // 每次打开都从最新的分组表起稿；关闭后的退场动画期间保留上一次草稿，避免闪回旧数据
   useEffect(() => {
     if (!open) return;
     setDraft(groups);

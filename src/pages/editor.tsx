@@ -73,9 +73,6 @@ import type {
   TreeNode,
 } from '../types/editorTypes';
 
-// ── 错误消息 ────────────────────────────────────────
-
-/** catch 到的 err 是 unknown，取出可读的错误消息 */
 function errMsg(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e && typeof e.message === 'string') {
     return e.message;
@@ -83,13 +80,9 @@ function errMsg(e: unknown): string {
   return String(e);
 }
 
-// ── API ──────────────────────────────────────────────
-
 const API = `${API_ORIGIN}/docs-api/docs-editor`;
-// session 失效时广播，EditorPage 监听后清 token、回到登录页。
 const UNAUTHORIZED_EVENT = 'docs-editor:unauthorized';
 
-/** `api()` 的可选参数：只用到这四个，不接受任意字段 */
 type ApiOptions = {
   method?: string;
   token?: string | null;
@@ -97,7 +90,6 @@ type ApiOptions = {
   body?: unknown;
 };
 
-// 返回值形状由后端决定，这里不做逐字段约束（调用点都是解构几个字段）。
 async function api(path: string, options: ApiOptions = {}): Promise<any> {
   const headers = {...(options.headers || {})};
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -109,8 +101,6 @@ async function api(path: string, options: ApiOptions = {}): Promise<any> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    // 401 表示 session 失效（如 Steward 重启后内存 session 清空）；
-    // unlock 本身返回 401 是密码错误，不触发登出。
     if (res.status === 401 && path !== '/unlock' && typeof window !== 'undefined') {
       if (sessionStorage.getItem('docs-editor-token')) {
         sessionStorage.removeItem('docs-editor-token');
@@ -123,8 +113,6 @@ async function api(path: string, options: ApiOptions = {}): Promise<any> {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// ── front matter（纯正则，避免引入 yaml 依赖）──────────
 
 function unquote(v: string): string {
   if (
@@ -192,8 +180,6 @@ function serializeFrontMatter(data: FrontMatter, content: string): string {
   return [...lines, '---', '', content].join('\n');
 }
 
-// ── 路径 / 分类工具 ───────────────────────────────────
-
 function splitPath(path: string) {
   const seg = path.split('/');
   const file = seg.pop() || '';
@@ -220,7 +206,6 @@ function categoryOptions(tree?: TreeNode[]): CategoryOption[] {
   const walk = (nodes: TreeNode[] | undefined, depth: number) => {
     for (const n of nodes || []) {
       if (n.is_dir) {
-        // label/name 都缺时退回 path：与 flattenBoard 的链式回退保持一致
         byPath.set(n.path, {path: n.path, label: n.label || n.name || n.path, depth});
         walk(n.children, depth + 1);
       }
@@ -229,8 +214,6 @@ function categoryOptions(tree?: TreeNode[]): CategoryOption[] {
   walk(tree, 0);
   return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
-
-// ── 正文锚点（解析 H1-H3）────────────────────────────
 
 function stripInline(s: string) {
   return s
@@ -260,8 +243,6 @@ function parseToc(md: string) {
   return items;
 }
 
-// ── 图标 ─────────────────────────────────────────────
-
 function Ic({children, size = 16}: {children: React.ReactNode; size?: number}) {
   return (
     <svg
@@ -280,7 +261,6 @@ function Ic({children, size = 16}: {children: React.ReactNode; size?: number}) {
 }
 
 const IconArrow = (props: React.SVGProps<SVGSVGElement>) => (
-  /* 与文档站 @theme/Icon/Arrow 完全一致的双箭头图标 */
   <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" {...props}>
     <g fill="#7a7a7a">
       <path d="M9.992 10.023c0 .2-.062.399-.172.547l-4.996 7.492a.982.982 0 01-.828.454H1c-.55 0-1-.453-1-1 0-.2.059-.403.168-.551l4.629-6.942L.168 3.078A.939.939 0 010 2.528c0-.548.45-.997 1-.997h2.996c.352 0 .649.18.828.45L9.82 9.472c.11.148.172.347.172.55zm0 0" />
@@ -388,7 +368,6 @@ const IconCaret = () => (
   </Ic>
 );
 
-/** 假光标样式：点击顶栏按钮轮换，存 localStorage（纯前端偏好） */
 const CARET_STYLE_ORDER: CaretStyle[] = ['line', 'block', 'underline', 'outline'];
 
 const CARET_STYLE_LABEL: Record<CaretStyle, string> = {
@@ -407,7 +386,6 @@ function readCaretStyle(): CaretStyle {
       return saved;
     }
   } catch {
-    // 隐私模式等 localStorage 不可用时直接用默认
   }
   return 'line';
 }
@@ -454,8 +432,6 @@ const IconGrip = () => (
   </Ic>
 );
 
-// ── 流水线状态 ────────────────────────────────────────
-
 function usePipeline(token: string | null): Pipeline {
   const [status, setStatus] = useState<PipelineStatus | null>(null);
   const refresh = useCallback(async () => {
@@ -477,7 +453,6 @@ function usePipeline(token: string | null): Pipeline {
   return {status, refresh};
 }
 
-// 写操作前置检查：流水线运行中则阻止。
 async function ensureIdle(refresh: Pipeline['refresh']) {
   const s = await refresh();
   if (s?.busy) {
@@ -487,7 +462,6 @@ async function ensureIdle(refresh: Pipeline['refresh']) {
   return true;
 }
 
-// 提交后等待对应的 workflow run 结束。
 async function waitForPipeline(
   refresh: Pipeline['refresh'],
   commit: string,
@@ -515,7 +489,6 @@ async function waitForPipeline(
   return 'timeout';
 }
 
-// 统一的「提交 + 等待部署」流程。
 async function commitAndWait<T extends {commit: string}>(
   refresh: Pipeline['refresh'],
   loadingMsg: string,
@@ -539,15 +512,12 @@ async function commitAndWait<T extends {commit: string}>(
   }
 }
 
-// 顶部栏构建状态：有正在跑的流水线就显示三步骤，否则显示「当前暂无更新」。
 function TopBuildStatus({pipeline}: TopBuildStatusProps) {
   const runs = pipeline.status?.runs || [];
   const active = runs.find((r) => r.status === 'queued' || r.status === 'in_progress');
   if (!active) return <span className={styles.noUpdate}>当前暂无更新</span>;
   return <BuildSteps phase="running" activeStep={active.status === 'in_progress' ? 1 : 0} inline />;
 }
-
-// ── 登录 ──────────────────────────────────────────────
 
 function Login({onLogin}: LoginProps) {
   return (
@@ -562,10 +532,6 @@ function Login({onLogin}: LoginProps) {
     />
   );
 }
-
-// ── 文件树 ────────────────────────────────────────────
-
-// ── 侧边栏文件树（复用 Infima 菜单样式，与文档站侧边栏视觉一致）──
 
 function CategoryItem({node, active, onSelect}: CategoryItemProps) {
   const containsActive = !!active && active.startsWith(`${node.path}/`);
@@ -583,7 +549,6 @@ function CategoryItem({node, active, onSelect}: CategoryItemProps) {
           onClick={toggle}>
           {node.label || node.name}
         </button>
-        {/* 与文档站带链接分类一致：独立的 menu__caret 按钮（靠右、折叠时箭头旋转） */}
         <button
           type="button"
           className="clean-btn menu__caret"
@@ -592,7 +557,6 @@ function CategoryItem({node, active, onSelect}: CategoryItemProps) {
           onClick={toggle}
         />
       </div>
-      {/* 折叠动画：grid-template-rows 1fr → 0fr（对齐文档站 Collapsible 效果）*/}
       <div className={styles.collapsibleBody} aria-hidden={!open}>
         <ul className="menu__list">
           {(node.children || []).map((c) => (
@@ -630,8 +594,6 @@ function FileTree({tree, active, onSelect}: FileTreeProps) {
     </ul>
   );
 }
-
-// ── 富文本编辑器（Tiptap）─────────────────────────────
 
 function TiptapBody({initialMarkdown, onChange, editorRef, caretStyle}: TiptapBodyProps) {
   const editor = useEditor(
@@ -705,7 +667,6 @@ function Toolbar({editor}: ToolbarProps) {
     </button>
   );
 
-  // 工具栏图标：Lucide 描边图标，与 Ic 的 24 网格/圆头圆角风格一致
   const H1 = (
     <Ic size={16}>
       <path d="M4 12h8" />
@@ -884,8 +845,6 @@ function Toolbar({editor}: ToolbarProps) {
   );
 }
 
-// ── 元信息表单 ────────────────────────────────────────
-
 function TagsField({value, onChange}: TagsFieldProps) {
   const tags = (Array.isArray(value) ? value : value ? [value] : []).map(String);
   const [text, setText] = useState('');
@@ -978,8 +937,6 @@ function MetaForm({fm, setFm}: MetaFormProps) {
   );
 }
 
-// ── 文章编辑器 ────────────────────────────────────────
-
 const TOC_LEVEL_CLASS: Record<number, string> = {
   1: '',
   2: styles.tocH2,
@@ -1003,7 +960,6 @@ function ArticleEditor({
 }: ArticleEditorProps) {
   const isNew = Boolean(draft);
   const activePath = draft?.path || path;
-  // 私有模式：读写走加密外的私有接口（同一 token），保存即时生效、不等流水线
 
   const editorRef = useRef<EditorHandle | null>(null);
   const sourceRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1023,7 +979,6 @@ function ArticleEditor({
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dirty, setDirty] = useState(isNew);
-  // 假光标样式：纯前端偏好，localStorage 持久化
   const [caretStyle, setCaretStyle] = useState<CaretStyle>('line');
 
   useEffect(() => {
@@ -1034,7 +989,6 @@ function ArticleEditor({
   const isMdx = ext === '.mdx';
   const toc = useMemo(() => parseToc(body), [body]);
 
-  // 顶部栏插槽（portal 目标）：禅模式下顶栏隐藏，改走行内禅模式栏
   useEffect(() => {
     if (zen) {
       setSlots({meta: null, actions: null});
@@ -1046,9 +1000,7 @@ function ArticleEditor({
     });
   }, [zen]);
 
-  // 初始化 / 切换文件
   useEffect(() => {
-    // isNew 就是 Boolean(draft)，这里直接用 draft 好让 TS 收窄非空
     if (draft) {
       const {dir, name, ext: e} = splitPath(draft.path);
       setCategory(dir);
@@ -1094,7 +1046,6 @@ function ArticleEditor({
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
 
-  // 滚动时高亮当前锚点（仅富文本模式）
   useEffect(() => {
     const el = scrollRef?.current;
     if (!el || isMdx || sourceMode) {
@@ -1117,7 +1068,6 @@ function ArticleEditor({
     return () => el.removeEventListener('scroll', measure);
   }, [scrollRef, isMdx, sourceMode, activePath]);
 
-  // 源码模式：textarea 随内容自动撑高，避免内部滚动条
   useEffect(() => {
     const ta = sourceRef.current;
     if (!ta || !(isMdx || sourceMode)) return;
@@ -1125,7 +1075,6 @@ function ArticleEditor({
     ta.style.height = `${ta.scrollHeight + 2}px`;
   }, [body, sourceMode, isMdx, loading]);
 
-  // 禅模式下 Esc 退出（元信息弹窗/删除确认打开时让它们先消费 Esc）
   useEffect(() => {
     if (!zen) return undefined;
     const handler = (e: KeyboardEvent) => {
@@ -1135,7 +1084,6 @@ function ArticleEditor({
     return () => window.removeEventListener('keydown', handler);
   }, [zen, showMeta, confirmDelete, onToggleZen]);
 
-  // 打开时基于当前状态生成草稿，仅“暂存”才写回
   const openMeta = () => {
     setMeta({fm: {...fm}, category, fileName, ext, message});
     setShowMeta(true);
@@ -1166,7 +1114,6 @@ function ArticleEditor({
       try {
         window.localStorage.setItem(CARET_STYLE_KEY, next);
       } catch {
-        // 存不下也照常用，只是下次恢复默认
       }
       return next;
     });
@@ -1176,7 +1123,6 @@ function ArticleEditor({
     const item = toc[i];
     if (!item) return;
     if (isMdx || sourceMode) {
-      // 源码模式：把光标移动到对应标题行
       const ta = sourceRef.current;
       if (!ta) return;
       ta.focus();
@@ -1194,7 +1140,6 @@ function ArticleEditor({
     setSaving(true);
     const content = serializeFrontMatter(fm, body.replace(/\s+$/, ''));
     if (pv) {
-      // 私有文档：即时保存，不进 git、不触发构建
       try {
         if (!isNew && targetPath !== activePath) {
           await pvMoveDoc({path: activePath ?? '', newPath: targetPath, content});
@@ -1525,8 +1470,6 @@ function ArticleEditor({
   );
 }
 
-// ── 分类下拉（Base UI）──────────────────────────────
-
 function CategorySelect({
   value,
   onChange,
@@ -1535,7 +1478,6 @@ function CategorySelect({
 }: CategorySelectProps) {
   const ROOT = '__root__';
   return (
-    // Base UI 的 onValueChange 会给 string | null，统一收成空串（= 根目录）
     <Select.Root value={value || ROOT} onValueChange={(v) => onChange(v === ROOT || v == null ? '' : v)}>
       <Select.Trigger className={styles.selectTrigger}>
         <Select.Value>
@@ -1570,8 +1512,6 @@ function CategorySelect({
     </Select.Root>
   );
 }
-
-// ── 新建文章（只产生草稿，不提交）─────────────────────
 
 function NewArticle({
   categories,
@@ -1622,8 +1562,6 @@ function NewArticle({
     </form>
   );
 }
-
-// ── 新建分类（直接创建并触发部署）────────────────────
 
 function NewCategory({categories, onCreate, onCancel, isPrivate}: NewCategoryProps) {
   const [parent, setParent] = useState('');
@@ -1678,9 +1616,6 @@ function NewCategory({categories, onCreate, onCancel, isPrivate}: NewCategoryPro
   );
 }
 
-// ── 排序管理：目录树 ⇄ 容器画布 ─────────────────────
-
-// TOP/BOTTOM：分类容器内第一个/最后一个卡片相对容器内壁的留白。
 const BOARD = {
   CARD_W: 220,
   CARD_H: 44,
@@ -1694,7 +1629,6 @@ const BOARD = {
   COL_GAP: 36,
 };
 
-// 只保留分类目录与 .md/.mdx 文档；图片等 colocated 资源不入画布，由后端随目录一起搬。
 function filterReorderNodes(nodes?: TreeNode[]): TreeNode[] {
   const out: TreeNode[] = [];
   for (const n of nodes || []) {
@@ -1707,7 +1641,6 @@ function filterReorderNodes(nodes?: TreeNode[]): TreeNode[] {
   return out;
 }
 
-// 只上报「结构 + 原路径」，position 由后端按画布顺序计算。
 function serializeReorderTree(nodes?: TreeNode[]): SerializedNode[] {
   return (nodes || []).map((n): SerializedNode =>
     n.is_dir
@@ -1716,7 +1649,6 @@ function serializeReorderTree(nodes?: TreeNode[]): SerializedNode[] {
   );
 }
 
-// 目录树 → 扁平条目 {id,label,isDir,parentId}。
 function flattenBoard(tree?: TreeNode[]): BoardItem[] {
   const items: BoardItem[] = [];
   const walk = (list: TreeNode[] | undefined, parentId: string | null) => {
@@ -1734,7 +1666,6 @@ function flattenBoard(tree?: TreeNode[]): BoardItem[] {
   return items;
 }
 
-// 自底向上算每个分类容器的最小尺寸。
 function boardSizes(items: BoardItem[]) {
   const kidsOf = (pid: string | null) => items.filter((it) => it.parentId === pid);
   const size = new Map<string, {w: number; h: number}>();
@@ -1766,12 +1697,10 @@ function boardSizes(items: BoardItem[]) {
   return {kidsOf, size};
 }
 
-// 条目列表 → React Flow 节点（分类作为父节点，子节点相对父节点定位）。
 function itemsToNodes(items: BoardItem[]): SortNode[] {
   const {kidsOf, size} = boardSizes(items);
   const nodes: SortNode[] = [];
   const emit = (it: BoardItem, pos: {x: number; y: number}, parentId: string | null) => {
-    // boardSizes 已经给每个条目算过尺寸，这里取不到只可能是逻辑错误
     const s = size.get(it.id)!;
     nodes.push({
       id: it.id,
@@ -1801,7 +1730,6 @@ function treeToBoard(tree?: TreeNode[]): SortNode[] {
   return itemsToNodes(flattenBoard(tree));
 }
 
-// 画布节点 → 目录树（同级按从上到下、再从左到右）。
 function flowToTree(nodes: SortNode[]): SerializedNode[] {
   const byParent = new Map<string, SortNode[]>();
   for (const n of nodes) {
@@ -1837,14 +1765,11 @@ function nodeAbsPos(nodes: SortNode[], node: SortNode) {
 }
 
 function nodeBox(node: SortNode) {
-  // style.width 是 React.CSSProperties，理论上可能是字符串；这里只会写入数字
   const w = Number(node.style?.width ?? node.measured?.width ?? BOARD.CARD_W);
   const h = Number(node.style?.height ?? node.measured?.height ?? BOARD.CARD_H);
   return {w, h};
 }
 
-// React Flow 的 onNodeDrag/onNodeDragStop 第三个参数只含「当前被拖拽的节点」，
-// 因此这里把拖拽中的最新位置合并回全量节点列表，供落点计算与重排使用。
 function mergeDraggedNodes(list: SortNode[], node: SortNode): SortNode[] {
   const i = list.findIndex((n) => n.id === node.id);
   if (i === -1) return list;
@@ -1863,7 +1788,6 @@ function isAncestor(nodes: SortNode[], ancestorId: string, id: string): boolean 
   return false;
 }
 
-// 找出包含某点、层级最深的分类容器（排除自身及其后代）。
 function deepestContainer(
   nodes: SortNode[],
   point: {x: number; y: number},
@@ -1892,11 +1816,8 @@ function deepestContainer(
   return best;
 }
 
-// 拖拽态上下文：让自定义节点读取「当前拖拽项 / 当前落点」，
-// 这样拖拽过程中不必逐帧重建节点 data，只重渲染消费该上下文的节点。
 const SortDragContext = React.createContext<SortDragState>({draggingId: null, dropTargetId: null});
 
-// 分类容器节点。
 function CategoryNode({id, data, selected, dragging}: NodeProps<SortNode>) {
   const {dropTargetId} = React.useContext(SortDragContext);
   const isDropTarget = dropTargetId === id;
@@ -1919,7 +1840,6 @@ function CategoryNode({id, data, selected, dragging}: NodeProps<SortNode>) {
   );
 }
 
-// 文档卡片节点。
 function DocNode({data, selected, dragging}: NodeProps<SortNode>) {
   const cls = [
     styles.docCard,
@@ -1941,7 +1861,6 @@ function DocNode({data, selected, dragging}: NodeProps<SortNode>) {
 
 const BOARD_NODE_TYPES: NodeTypes = {category: CategoryNode, doc: DocNode};
 
-// 提交后轮询对应 commit 的 workflow，回调步骤：0 排队 / 1 构建 / 3 完成。
 async function pollReorderBuild(
   refresh: Pipeline['refresh'],
   commit: string,
@@ -1964,7 +1883,6 @@ async function pollReorderBuild(
   return 'timeout';
 }
 
-// 三步骤进度条：排队 → 构建 → 完成（参考 Steward 的构建状态条）。
 function BuildSteps({phase, activeStep, inline = false}: BuildStepsProps) {
   if (phase === 'idle') return null;
   const labels = ['排队', '构建', '完成'];
@@ -2019,8 +1937,6 @@ function BuildSteps({phase, activeStep, inline = false}: BuildStepsProps) {
   );
 }
 
-// ── 排序管理模态框 ───────────────────────────────────
-
 function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortManagerProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<SortNode>([]);
   const originalRef = useRef<SerializedNode[]>([]);
@@ -2033,7 +1949,6 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
   const treeRef = useRef(tree);
   treeRef.current = tree;
 
-  // 每次打开都从最新目录树重新构建画布，避免构建完成后被父级刷新打断。
   useEffect(() => {
     if (!open) return undefined;
     const filtered = filterReorderNodes(treeRef.current);
@@ -2057,13 +1972,11 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
   );
   const running = phase === 'running';
 
-  // 当前落点容器名，用于顶部拖拽提示。
   const dropTargetLabel = useMemo(() => {
     if (!dragState.dropTargetId) return null;
     return nodes.find((n) => n.id === dragState.dropTargetId)?.data?.label || null;
   }, [dragState.dropTargetId, nodes]);
 
-  // 解析拖拽落点：返回被拖节点、其中心点、以及命中的最深分类容器 id。
   const resolveDrop = (allNodes: SortNode[], node: SortNode) => {
     const dragged = allNodes.find((n) => n.id === node.id) || node;
     const abs = nodeAbsPos(allNodes, dragged);
@@ -2073,8 +1986,6 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
     return {dragged, center, targetId: target ? target.id : null};
   };
 
-  // 拖拽中实时高亮落点容器。
-  // React Flow 把 onNodeDragStart / onNodeDrag / onNodeDragStop 统一声明为 OnNodeDrag
   const onNodeDragStart: OnNodeDrag<SortNode> = (event, node) => {
     setDragState({draggingId: node.id, dropTargetId: null});
   };
@@ -2088,7 +1999,6 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
     );
   };
 
-  // 拖拽结束：按落点决定新的父容器与插入位置，然后整体重新排布（容器自适应大小）。
   const onNodeDragStop: OnNodeDrag<SortNode> = (event, node) => {
     setDragState({draggingId: null, dropTargetId: null});
     const allNodes = mergeDraggedNodes(nodes, node);
@@ -2309,8 +2219,6 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
   );
 }
 
-// ── 主页面 ────────────────────────────────────────────
-
 export default function EditorPage() {
   const [mounted, setMounted] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -2322,13 +2230,10 @@ export default function EditorPage() {
   const [dirty, setDirty] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
-  // 内层是否已隐藏并显示展开按钮：等宽度动画结束后再切换，避免动画中内容回流
   const [collapsedShown, setCollapsedShown] = useState(false);
-  // 私有模式：侧边栏切到私有文档树，读写走私有接口（同一 token，无二次认证）
   const [privateMode, setPrivateMode] = useState(false);
   const [pvTree, setPvTree] = useState<FileEntry[]>([]);
   const [pvRefresh, setPvRefresh] = useState(0);
-  // 禅模式：纯前端的专注编辑态，隐藏导航/侧边栏/子顶栏、文章居中
   const [zen, setZen] = useState(false);
   const toggleZen = useCallback(() => setZen((v) => !v), []);
 
@@ -2340,7 +2245,6 @@ export default function EditorPage() {
     setToken(sessionStorage.getItem('docs-editor-token'));
   }, []);
 
-  // session 失效时自动退出登录，无需手动点退出。
   useEffect(() => {
     const onUnauthorized = () => {
       setToken(null);
@@ -2359,7 +2263,6 @@ export default function EditorPage() {
       setCollapsedShown(false);
       return;
     }
-    // 关闭动画偏好下 transitionend 不会触发，直接切换
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setCollapsedShown(true);
     }
@@ -2379,7 +2282,7 @@ export default function EditorPage() {
       .then((data) => {
         if (!cancelled) setPvTree(data || []);
       })
-      .catch(() => {}); // 401 由事件统一处理，其余静默
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -2391,14 +2294,12 @@ export default function EditorPage() {
   const pvReload = useCallback(() => setPvRefresh((v) => v + 1), []);
   const handleDirty = useCallback((v: boolean) => setDirty(v), []);
 
-  // 禅模式下隐藏文档站导航栏：挂到 <html> 上，退出时清理
   useEffect(() => {
     if (!zen) return undefined;
     document.documentElement.classList.add('editor-zen');
     return () => document.documentElement.classList.remove('editor-zen');
   }, [zen]);
 
-  // 新建文章/分类表单与禅模式互斥：切到表单就退出禅模式
   useEffect(() => {
     if (mode !== 'idle') setZen(false);
   }, [mode]);
@@ -2447,7 +2348,6 @@ export default function EditorPage() {
     return Boolean(res);
   };
 
-  // 私有分类：即时创建，不进 git、不触发构建
   const createPrivateCategory = async (cat: NewCategoryInput) => {
     try {
       await pvSaveCategory({path: cat.path, label: cat.label, description: cat.description});
@@ -2460,7 +2360,6 @@ export default function EditorPage() {
     }
   };
 
-  // 切换公开 / 私有模式：同一 token，无需重新认证
   const togglePrivateMode = () => {
     if (dirty && !window.confirm('有未保存的修改，确定要切换吗？')) return;
     setDraft(null);
@@ -2477,7 +2376,6 @@ export default function EditorPage() {
     setMode(m);
   };
 
-  // 侧栏宽度动画结束后才隐藏内层、显示展开按钮（参考文档站 hideable sidebar）
   const handleSidebarTransitionEnd = (e: React.TransitionEvent<HTMLElement>) => {
     if (e.propertyName === 'width' && collapsed) setCollapsedShown(true);
   };

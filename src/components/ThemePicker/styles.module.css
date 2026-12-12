@@ -1,5 +1,3 @@
-/* 顶部导航栏「主题」模态框样式（首页风格 + 主题色） */
-
 .trigger {
   display: inline-flex;
   align-items: center;
@@ -38,8 +36,6 @@
   padding: 20px 22px;
   border: 1px solid var(--ifm-color-emphasis-200);
   border-radius: 14px;
-  /* 注意：日间模式 --ifm-background-color 是 transparent（Infima 只把它
-     当 body 兜底），日间真正的底色在 surface 上；夜间模式两者都是实色。 */
   background: var(--ifm-background-surface-color);
   box-shadow: var(--ifm-global-shadow-lg);
   z-index: calc(var(--ifm-z-index-fixed) + 11);
@@ -59,7 +55,6 @@
   color: var(--ifm-color-emphasis-700);
 }
 
-/* 区块标题（首页风格 / 主题色） */
 .sectionTitle {
   margin: 18px 0 0;
   font-size: 0.78rem;
@@ -68,7 +63,6 @@
   color: var(--ifm-color-emphasis-600);
 }
 
-/* 首页风格列表：单列，每项 = 预览色块 + 名称/描述 + 选中勾 */
 .themeList {
   display: flex;
   flex-direction: column;
@@ -100,7 +94,6 @@
   text-overflow: ellipsis;
 }
 
-/* 预设色板：两列网格，每项 = 色块 + 名称 + 选中勾 */
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -152,7 +145,6 @@
   color: var(--ifm-color-primary);
 }
 
-/* 自定义色区 */
 .customRow {
   display: flex;
   align-items: center;
@@ -224,7 +216,6 @@
   cursor: not-allowed;
 }
 
-/* 底部：当前状态 + 恢复默认 / 完成 */
 .footer {
   display: flex;
   align-items: center;

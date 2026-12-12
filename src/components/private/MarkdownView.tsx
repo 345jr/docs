@@ -8,21 +8,6 @@ import Heading from '@theme/Heading';
 import type {MarkdownViewProps} from '../../types/privateTypes';
 import styles from './MarkdownView.module.css';
 
-/**
- * 私有文档正文渲染器：marked 词法分析 → 递归 React 渲染。
- *
- * 不使用 innerHTML（无 XSS 注入面）；原始 HTML 标签直接忽略不渲染。
- * 支持的语法与在线编辑器产出的 markdown 对齐：GFM（表格/任务列表/删除线）、
- * admonition（:::tip[标题]）、围栏代码块（prism 高亮，配色跟随明暗模式）。
- */
-
-// ── admonition 预切分（与 Docusaurus 3 语法一致：:::type[标题] … :::）──
-//
-// marked 会把整块 admonition 拆散到多个 paragraph token 里
-//（opener 粘住第一段、closer 粘住最后一段），整块正则根本匹配不到，
-// 所以在 lexer 之前按行预切分：围栏代码块里的 ::: 不处理，
-// 没配对 closer 的 opener 当普通文本（与 Docusaurus 行为一致）。
-
 type Segment =
   | {kind: 'md'; text: string}
   | {kind: 'adm'; admType: string; title: string; body: string};
@@ -37,7 +22,6 @@ function splitAdmonitions(src: string): Segment[] {
   const segs: Segment[] = [];
   const buf: string[] = [];
   const flush = () => {
-    // 纯空白碎片（如两个 admonition 之间的空行）直接丢掉，lexer 出来也是 space
     if (buf.length > 0 && buf.join('').trim() !== '') {
       segs.push({kind: 'md', text: buf.join('\n')});
     }
@@ -63,7 +47,6 @@ function splitAdmonitions(src: string): Segment[] {
     }
     const open = !inFence ? ADMONITION_OPEN_RE.exec(line) : null;
     if (open) {
-      // 向后找配对的 :::（跳过围栏代码块里的）
       let j = i + 1;
       let innerFence = false;
       let innerChar = '';
@@ -94,7 +77,6 @@ function splitAdmonitions(src: string): Segment[] {
         i = j + 1;
         continue;
       }
-      // 没找到配对 closer：当普通文本处理
     }
     buf.push(line);
     i += 1;
@@ -102,8 +84,6 @@ function splitAdmonitions(src: string): Segment[] {
   flush();
   return segs;
 }
-
-// ── 代码高亮 ──
 
 function CodeBlock({code, lang}: {code: string; lang?: string}) {
   const {colorMode} = useColorMode();
@@ -123,8 +103,6 @@ function CodeBlock({code, lang}: {code: string; lang?: string}) {
     </Highlight>
   );
 }
-
-// ── 行内 token ──
 
 function Inline({tokens = []}: {tokens?: Token[]}) {
   return (
@@ -161,9 +139,6 @@ function Inline({tokens = []}: {tokens?: Token[]}) {
   );
 }
 
-// ── 块级 token ──
-
-// marked 的 heading depth（1-6）→ @theme/Heading 的 HeadingType（'h1'~'h6'）
 function headingTag(depth: number | string) {
   return `h${depth}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 }
@@ -182,7 +157,6 @@ function Blocks({tokens = []}: {tokens?: Token[]}) {
       {tokens.map((t, i) => {
         switch (t.type) {
           case 'heading':
-            // 走 @theme/Heading，拿到与公开文档一致的 anchor 样式与悬浮 # 链接
             return (
               <Heading key={i} as={headingTag(t.depth)} id={slugifyHeading(t.text)}>
                 <Inline tokens={t.tokens} />
@@ -250,10 +224,8 @@ function Blocks({tokens = []}: {tokens?: Token[]}) {
             return null;
           case 'html':
           case 'def':
-            // 出于安全考虑不渲染原始 HTML；链接引用定义由 marked 内联展开
             return null;
           default: {
-            // 未知块级 token：按段落兜底（admonition 已在 lexer 前预切分，这里不再处理）
             return (
               <p key={i}>
                 <Inline tokens={(t as Tokens.Generic).tokens || []} />
@@ -267,7 +239,6 @@ function Blocks({tokens = []}: {tokens?: Token[]}) {
 }
 
 function AdmonitionBlock({admType, title, body}: {admType: string; title: string; body: string}) {
-  // body 里允许再嵌套 admonition，递归切分
   const inner = useMemo(() => splitAdmonitions(body), [body]);
   return (
     <div className={`admonition admonition--${admType} ${styles.admonition}`}>
@@ -306,7 +277,6 @@ export default function MarkdownView({content, title}: MarkdownViewProps) {
   }, [content]);
   return (
     <div className={clsx(ThemeClassNames.docs.docMarkdown, 'markdown', styles.markdown)}>
-      {/* 标题与公开文档一致：放在 header 里，由 Infima 的 .markdown 规则定字号 */}
       {title ? (
         <header>
           <h1>{title}</h1>

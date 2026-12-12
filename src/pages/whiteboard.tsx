@@ -12,8 +12,6 @@ import Layout from '@theme/Layout';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import {Dialog} from '@base-ui/react/dialog';
 import toast, {Toaster} from 'react-hot-toast';
-// 刻意用相对路径而非 `@site/` 别名：站点没有 tsconfig，`@site/*` 只由打包器
-// 解析，tsc 会报 TS2307 并让下游参数退化成隐式 any（同 private.tsx）。
 import LoginForm from '../components/LoginForm';
 import BoardList from '../components/board/BoardList';
 import SaveIndicator from '../components/board/SaveIndicator';
@@ -75,31 +73,14 @@ import type {
 import boardStyles from '../components/board/styles.module.css';
 import styles from './whiteboard.module.css';
 
-/**
- * 私有白板页：登录门 → 左侧白板列表 → 右侧 Excalidraw 画布。
- *
- * - 鉴权与私有文档、在线编辑完全共用：同一个 `docs-editor-token`，
- *   同一个 401 广播事件，登录过一次三处互通。
- * - 画布只在浏览器加载（BrowserOnly + lazy），样式与字体由
- *   `plugins/excalidraw-assets` 版本化托管，不进全局 styles.css。
- * - 布局是纯左右两栏：左侧栏占满导航栏以下的高度，右侧是画布。没有横贯
- *   整屏的顶栏，标题编辑 / 路径走列表行内菜单，保存状态挂在侧栏顶部右侧。
- * - 边画边存：改动后防抖 1.2s 落盘，侧栏状态灯常驻；切板/关页面前会强制落盘。
- * - 每块白板是真实路径 `/whiteboard/<文件名>`，刷新/收藏/新标签页都成立。
- */
-
 const BoardCanvas = lazy(() => import('../components/board/BoardCanvas'));
 
-/** 改动后多久落盘（ms）。Excalidraw 拖动时 onChange 很密集，防抖必须给足。 */
 const SAVE_DEBOUNCE_MS = 1200;
 
-/** loading 至少展示多久（ms），避免一闪而过。 */
 const MIN_LOADING_MS = 320;
 
-/** 侧栏「已保存」状态保持多久再淡出（ms）。 */
 const SAVED_HINT_MS = 4000;
 
-/** 画布迟迟没就绪时，多久之后给出提示而不是继续转圈（ms）。 */
 const CANVAS_TIMEOUT_MS = 25000;
 
 type Current = {
@@ -120,8 +101,6 @@ function baselineOf(content: string): SceneBaseline | null {
   const scene = parseScene(content);
   return scene ? createBaseline(scene) : null;
 }
-
-// ── 命名对话框（新建 / 重命名共用）────────────────────
 
 type NameDialogProps = {
   open: boolean;
@@ -205,8 +184,6 @@ function NameDialog({
   );
 }
 
-// ── 主页面 ────────────────────────────────────────────
-
 export default function WhiteboardPage(): React.ReactNode {
   const location = useLocation();
 
@@ -224,49 +201,29 @@ export default function WhiteboardPage(): React.ReactNode {
     {mode: 'create'} | {mode: 'rename'; board: BoardSummary} | null
   >(null);
   const [dialogBusy, setDialogBusy] = useState(false);
-  /** 画布样式 + 整包已就绪，Excalidraw 即将渲染。 */
   const [canvasLoaded, setCanvasLoaded] = useState(false);
-  /** 画布渲染失败的原因（数据格式错误 / 加载失败 / 超时），非空时显示错误提示。 */
   const [canvasError, setCanvasError] = useState<string | null>(null);
 
   const reportCanvasError = useCallback((message: string) => {
     setCanvasError(message);
   }, []);
 
-  /**
-   * 对话框退场期间沿用最后一次非空的配置。
-   *
-   * 关闭时 `setDialog(null)` 会立即生效，但 Base UI 还要把弹窗渲染 ~150ms
-   * 做退场动画（`data-ending-style`）。若直接从 `dialog` 推导 mode/标题，
-   * 这段时间会落到 `create` 分支——用户看到的就是「点取消的一瞬间标题从
-   * 重命名白板闪成新建白板」。用 ref 留住上一次的值即可。
-   */
   const lastDialogRef = useRef<
     {mode: 'create'} | {mode: 'rename'; board: BoardSummary} | null
   >(null);
   if (dialog) lastDialogRef.current = dialog;
   const shownDialog = dialog ?? lastDialogRef.current;
 
-  // 待保存内容：画布回调写这里，防抖计时器统一落盘
   const pendingRef = useRef<{change: CanvasChange; title: string} | null>(null);
   const timerRef = useRef<number | null>(null);
   const currentRef = useRef<Current | null>(null);
   const baselineRef = useRef<SceneBaseline | null>(null);
   const apiRef = useRef<ExcalidrawApi | null>(null);
   const savedHintRef = useRef<number | null>(null);
-  /** 正在加载的白板路径：用于抑制重复的 openBoard（见 openBoard 注释） */
   const loadingRef = useRef<string | null>(null);
 
   currentRef.current = current;
 
-  /**
-   * 地址栏同步：用 `history.replaceState` 而不是 `history.replace`。
-   *
-   * `/whiteboard` 与 `/whiteboard/*` 是两条独立路由，`history.replace` 会让
-   * 路由重新匹配，`<WhiteboardPage>` 整个被卸载重建——所有 state 归零、
-   * 列表重新请求、画布重新挂载。用户看到的就是「刚打开就闪一下、列表重来」。
-   * `replaceState` 只改地址、不通知路由，页面组件原样保留。
-   */
   const replacePath = useCallback((target: string) => {
     if (window.location.pathname === target) return;
     window.history.replaceState(window.history.state, '', target);
@@ -281,13 +238,6 @@ export default function WhiteboardPage(): React.ReactNode {
     }
   }, [location.pathname]);
 
-  /**
-   * 实际生效的 slug。
-   *
-   * `slug` 派生自 router 的 location，而 `replacePath` 用 replaceState 改地址
-   * 不会让 router 重新渲染，两者会短暂不一致。所以维护一份自己的 currentSlug：
-   * replacePath 时同步写、地址被外部改变（前进/后退）时跟 router 对齐。
-   */
   const [currentSlug, setCurrentSlug] = useState('');
   useEffect(() => {
     setCurrentSlug(slug);
@@ -296,12 +246,9 @@ export default function WhiteboardPage(): React.ReactNode {
   useEffect(() => {
     setMounted(true);
     setToken(getToken());
-    // 移动端侧栏默认收起：260px 的侧栏在 390px 屏上会盖掉大半个画布，
-    // 而白板的首要用途是看/画内容，不是切列表。
     if (window.matchMedia('(max-width: 996px)').matches) setCollapsed(true);
   }, []);
 
-  // session 失效（含在编辑器/私有文档那边失效）时回到登录页
   useEffect(() => {
     const onUnauthorized = () => {
       setToken(null);
@@ -312,8 +259,6 @@ export default function WhiteboardPage(): React.ReactNode {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
-  // ── 列表 ──────────────────────────────────────────
-
   const reloadList = useCallback(async () => {
     setLoadingList(true);
     try {
@@ -321,7 +266,6 @@ export default function WhiteboardPage(): React.ReactNode {
       setBoards(list);
       setGroups(groupList);
     } catch (err) {
-      // 401 已由 boardClient 广播处理，这里只提示其余错误
       if (getToken()) toast.error(errMsg(err));
     } finally {
       setLoadingList(false);
@@ -333,8 +277,6 @@ export default function WhiteboardPage(): React.ReactNode {
     void reloadList();
   }, [token, reloadList]);
 
-  // ── 保存 ──────────────────────────────────────────
-
   const clearTimer = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -342,7 +284,6 @@ export default function WhiteboardPage(): React.ReactNode {
     }
   };
 
-  /** 立刻把待保存内容落盘。force=true 时忽略冲突检测（用户选了「覆盖保存」）。 */
   const flush = useCallback(
     async (opts: {force?: boolean} = {}): Promise<boolean> => {
       clearTimer();
@@ -402,7 +343,6 @@ export default function WhiteboardPage(): React.ReactNode {
               scene,
             });
         baselineRef.current = createBaseline(scene);
-        // 保存期间可能有新的改动进来：只在没有新 pending 时清状态
         if (pendingRef.current === pending) pendingRef.current = null;
         setCurrent((c) => (c && c.path === cur.path ? {...c, rev: res.rev} : c));
         setStatus(pendingRef.current ? 'dirty' : 'saved');
@@ -418,8 +358,6 @@ export default function WhiteboardPage(): React.ReactNode {
             const hit = list.find((b) => b.path === cur.path);
             if (!hit) return list;
             const next = {...hit, size: res.size, updated_at: res.updated_at};
-            // 分组内的顺序由布局决定，不能因为保存就跳到第一；
-            // 无分组的白板保存后回到「无分组第一位」（服务端按 updated_at 排序）。
             if (groupOf(hit)) {
               return list.map((b) => (b.path === cur.path ? next : b));
             }
@@ -442,7 +380,6 @@ export default function WhiteboardPage(): React.ReactNode {
     [],
   );
 
-  /** 画布改动：记 pending，重置防抖计时器。 */
   const handleCanvasChange = useCallback(
     (change: CanvasChange) => {
       const cur = currentRef.current;
@@ -459,7 +396,6 @@ export default function WhiteboardPage(): React.ReactNode {
     [flush],
   );
 
-  // 组件卸载 / 切板前兜底：有未保存内容就尽力落一次
   useEffect(
     () => () => {
       clearTimer();
@@ -485,7 +421,6 @@ export default function WhiteboardPage(): React.ReactNode {
     [],
   );
 
-  // 关标签页 / 刷新时提醒（浏览器不支持自定义文案，只能给默认提示）
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!pendingRef.current) return undefined;
@@ -497,21 +432,13 @@ export default function WhiteboardPage(): React.ReactNode {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, []);
 
-  // ── 打开白板 ──────────────────────────────────────
-
   const openBoard = useCallback(
     async (path: string) => {
       if (path === currentRef.current?.path) return;
-      // 同一块板正在加载：不要重复置 loading 态，否则会把加载中的文案
-      // 打断成「正在加载 → 正在打开白板」来回跳。
       if (loadingRef.current === path) return;
       loadingRef.current = path;
-      // 必须在清 current 之前复位：否则 current 换了新内容、canvasLoaded
-      // 还是上一块的 true，loading 会瞬间被判为「不必显示」而不淡入，
-      // 画布则从 0 淡入——看起来就像切换时闪了一下。
       setCanvasLoaded(false);
       setCanvasError(null);
-      // 切板前先把当前改动落盘，避免丢内容
       if (pendingRef.current) {
         const ok = await flush();
         if (!ok && !window.confirm('当前白板还没保存成功，仍要切换吗？')) return;
@@ -532,11 +459,9 @@ export default function WhiteboardPage(): React.ReactNode {
           content,
         });
         setSavedAt(null);
-        // 移动端选完白板就把列表收起来，把整屏让给画布
         if (window.matchMedia('(max-width: 996px)').matches) setCollapsed(true);
       } catch (err) {
         toast.error(errMsg(err));
-        // 文件不存在（被别处删掉）时退回空态并刷新列表
         void reloadList();
       } finally {
         loadingRef.current = null;
@@ -546,21 +471,15 @@ export default function WhiteboardPage(): React.ReactNode {
     [flush, reloadList],
   );
 
-  // URL → 打开对应白板；列表就绪后才知道这块板还在不在
   useEffect(() => {
     if (!token || !boards) return;
     if (!currentSlug) {
-      // 根路径：自动打开最近一块，没有就停在空态
       if (!currentRef.current && boards.length > 0) {
         void openBoard(boards[0].path);
       }
       return;
     }
     if (currentRef.current?.path === currentSlug) return;
-    // 列表里没有这个 slug 就别读了：典型场景是刚删掉当前白板——那时
-    // setBoards 已生效但 history.replace 还没刷新 location，effect 会拿
-    // 旧 slug 再读一次已删除的文件，弹出一个莫名其妙的「不存在」错误。
-    // 顺带也处理了「别处删掉了这块板」：停在空态而不是报错。
     if (!boards.some((b) => b.path === currentSlug)) {
       if (currentRef.current) {
         pendingRef.current = null;
@@ -574,7 +493,6 @@ export default function WhiteboardPage(): React.ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSlug, boards, token]);
 
-  // 打开的白板同步到地址栏（便于刷新与收藏）
   const lastPushedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!current) return;
@@ -585,13 +503,6 @@ export default function WhiteboardPage(): React.ReactNode {
     setCurrentSlug(current.path);
   }, [current, replacePath]);
 
-  /**
-   * 还没决定该显示什么：列表没回来、或列表就绪但正在自动打开首块白板。
-   *
-   * 早先这段窗口期会落到「还没有打开白板」的空态上——从其它栏目切进来时
-   * 列表请求有几百毫秒延迟，用户先看到「没有白板」再跳成画布，就是那一闪。
-   * 现在这段窗口期一律渲染居中 loading，等真的有结论（打开/真空态）再切。
-   */
   const booting =
     !boards ||
     (!current &&
@@ -599,13 +510,6 @@ export default function WhiteboardPage(): React.ReactNode {
       !currentSlug &&
       boards.length > 0);
 
-  /**
-   * 画布区是否还没到「能看」的状态。
-   *
-   * 一条链上的每一段都要算进来，否则各阶段各闪各的：
-   *   拉列表 → 读白板（loadingBoard）→ 下载 Excalidraw 整包（canvasLoaded）
-   * 任何一段没完成，都由同一个 loading 盖住，视觉上只有一次出现、一次淡出。
-   */
   const waiting =
     loadingBoard || booting || (!!current && !canvasLoaded && !canvasError);
 
@@ -618,14 +522,6 @@ export default function WhiteboardPage(): React.ReactNode {
     return () => window.clearTimeout(timer);
   }, [current?.path, canvasLoaded, canvasError]);
 
-  /**
-   * loading 的最短展示时间。
-   *
-   * 切换白板时 readBoard 往往在一个动画帧内就返回，`waiting` 从 true 变回
-   * false 快于一次 CSS 过渡，loading 会「还没浮现就被撤掉」，画布独自淡入，
-   * 观感上就是闪一下。这里给足一个下限，让每次进入都完成一次
-   * 「浮现 → 保持 → 交叉淡出」的完整动作。
-   */
   const [showLoading, setShowLoading] = useState(false);
   const shownAtRef = useRef(0);
   useEffect(() => {
@@ -647,20 +543,14 @@ export default function WhiteboardPage(): React.ReactNode {
     return () => window.clearTimeout(timer);
   }, [waiting, showLoading]);
 
-  // 用同步派生（而不是 showLoading || waiting）：showLoading 靠 effect 置位，
-  // 会晚一帧，那一帧 loading 不可见而画布已淡入完毕。
   const canvasPending = waiting || showLoading;
-  // 只要「和画布比谁先到位」这件事还没结束，就压住画布淡入
   const canvasHidden = waiting;
 
-  // 浏览器标题
   useEffect(() => {
     document.title = current
       ? `${current.title} | 私有白板`
       : '私有白板 | Lopop Docs';
   }, [current]);
-
-  // ── 新建 / 重命名 / 删除 ──────────────────────────
 
   const handleCreate = useCallback(
     async (title: string) => {
@@ -675,7 +565,6 @@ export default function WhiteboardPage(): React.ReactNode {
         setDialog(null);
         const createdContent = created.content || emptyScene();
         baselineRef.current = baselineOf(createdContent);
-        // 本地先插入列表（新建的白板没有分组，落在无分组的第一位）
         const createdRow: BoardSummary = {
           path: created.path,
           title: created.title || title,
@@ -722,17 +611,13 @@ export default function WhiteboardPage(): React.ReactNode {
           title,
         });
         setDialog(null);
-        // 先本地改写列表：服务端列表刷新是异步的，等它回来之前侧栏会短暂
-        // 显示旧名字（用户看到的就是「改名没生效」）。
         setBoards((list) =>
           (list || []).map((b) =>
             b.path === target.path ? {...b, path: res.path, title} : b,
           ),
         );
-        // 改的是当前打开的这块：更新本地状态与地址栏
         if (currentRef.current?.path === target.path) {
           setCurrent((c) => (c ? {...c, path: res.path, title} : c));
-          // 允许地址栏跟着改到新路径
           lastPushedRef.current = null;
         }
         void reloadList();
@@ -756,7 +641,6 @@ export default function WhiteboardPage(): React.ReactNode {
           pendingRef.current = null;
           baselineRef.current = null;
           lastPushedRef.current = null;
-          // 先改地址栏再清 current：反过来会让 effect 用旧 slug 多读一次
           replacePath('/whiteboard');
           setCurrentSlug('');
           setCurrent(null);
@@ -771,14 +655,11 @@ export default function WhiteboardPage(): React.ReactNode {
     [replacePath, reloadList],
   );
 
-  // ── 侧栏布局（分组 + 成员顺序）────────────────────
-
   const applyLayout = useCallback((layout: BoardLayout) => {
     setGroups(layout.groups);
     setBoards((list) => (list ? applyLayoutToBoards(list, layout) : list));
   }, []);
 
-  /** 侧栏布局变了（拖拽、右键移动、分组增删改）：先乐观更新，再整表落盘。 */
   const handleLayoutChange = useCallback(
     async (layout: BoardLayout) => {
       applyLayout(layout);
@@ -792,7 +673,6 @@ export default function WhiteboardPage(): React.ReactNode {
     [applyLayout, reloadList],
   );
 
-  // 重载：把服务端最新内容拉回来（冲突时用）
   const handleReload = useCallback(async () => {
     const cur = currentRef.current;
     if (!cur) return;
@@ -815,8 +695,6 @@ export default function WhiteboardPage(): React.ReactNode {
       toast.error(errMsg(err));
     }
   }, []);
-
-  // ── 渲染 ──────────────────────────────────────────
 
   return (
     <Layout title="私有白板" description="仅自己可见的白板">
@@ -890,9 +768,6 @@ export default function WhiteboardPage(): React.ReactNode {
                   </BrowserOnly>
                 ) : null}
 
-                {/* 统一 loading：列表、读白板、下载整包三个阶段共用同一个节点，
-                    只换文案。它常驻在 DOM 里靠 data-hidden 淡出，不参与条件渲染，
-                    所以不会出现「换一个占位再换回来」的中间帧。 */}
                 {current || canvasPending ? (
                   <CanvasLoading visible={canvasPending} label="正在加载白板" />
                 ) : null}

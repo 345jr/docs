@@ -1,5 +1,3 @@
-/* 幸运四叶草 · 单屏草地首页（桌面端一屏到底不滚动） */
-
 .page {
   position: relative;
   height: calc(100dvh - var(--ifm-navbar-height, 60px));
@@ -9,7 +7,6 @@
   isolation: isolate;
 }
 
-/* 柔光面纱：保证文字可读，底部透出草地 */
 .veil {
   position: absolute;
   inset: 0;
@@ -21,8 +18,6 @@
     rgba(232, 246, 222, 0.52) 100%
   );
 }
-
-/* ================= 舞台布局 ================= */
 
 .wordmarkWrap {
   position: relative;
@@ -59,8 +54,6 @@
   gap: clamp(1.5rem, 3.5vw, 4rem);
 }
 
-/* ================= 左栏：三张明信片 ================= */
-
 .intro {
   min-width: 0;
   display: flex;
@@ -74,7 +67,6 @@
   gap: clamp(0.7rem, 1.6vw, 1.4rem);
 }
 
-/* 小明信片：奶白卡纸，底部宽边留手写落款，三张纸色与错落各不相同 */
 .miniPostcard {
   --accent: #3fae5a;
   --paper: #fdfcf6;
@@ -91,19 +83,16 @@
   transition: transform 0.35s cubic-bezier(0.22, 0.8, 0.32, 1), box-shadow 0.35s ease;
 }
 
-/* 水彩四叶草：新绿邮票 */
 .pcClover {
   transform: rotate(-4deg) translateY(8px);
 }
 
-/* 铜刻金币：做旧牛皮纸 + 金色邮票 */
 .pcCoin {
   --accent: #b98a2e;
   --paper: #f9f1e0;
   transform: rotate(1.6deg) translateY(-10px);
 }
 
-/* 剪纸拼贴：淡粉纸 + 粉色邮票 */
 .pcCollage {
   --accent: #e06a9a;
   --paper: #fdf5f8;
@@ -127,7 +116,6 @@
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 
-/* 手写落款：写在纸面宽边上 */
 .miniCaption {
   position: absolute;
   left: 0;
@@ -140,7 +128,6 @@
   color: #7a7160;
 }
 
-/* 右上角齿孔邮票：颜色跟随各卡片的幸运色 */
 .miniStamp {
   position: absolute;
   z-index: 1;
@@ -162,8 +149,6 @@
   color: var(--accent);
 }
 
-/* ================= 右栏：明信片 ================= */
-
 .mascotPane {
   display: flex;
   align-items: center;
@@ -172,7 +157,6 @@
   height: 100%;
 }
 
-/* 奶白卡纸：顶部窄边、底部宽边留给手写落款，微微斜放 */
 .postcard {
   position: relative;
   margin: 0;
@@ -195,7 +179,6 @@
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 
-/* 手写落款：写在纸面上，不是叠加的盒子 */
 .postcardCaption {
   position: absolute;
   left: 0;
@@ -208,7 +191,6 @@
   color: #6b7f66;
 }
 
-/* 右上角齿孔邮票：压住照片与纸边 */
 .stamp {
   position: absolute;
   z-index: 1;
@@ -230,7 +212,6 @@
   color: #2f9e4f;
 }
 
-/* 左上角双圈邮戳：半透明，斜盖在照片角上 */
 .postmark {
   position: absolute;
   z-index: 1;
@@ -257,8 +238,6 @@
   text-align: center;
   color: rgba(88, 96, 84, 0.62);
 }
-
-/* ================= 漂浮粒子 ================= */
 
 .cloverFloat {
   position: absolute;
@@ -293,7 +272,6 @@
   pointer-events: none;
 }
 
-/* 掺在金色里的淡奶油色闪光，拉开冷暖层次 */
 .sparklePale {
   color: #fff4cf;
   filter: drop-shadow(0 0 7px rgba(255, 236, 180, 0.8));
@@ -309,8 +287,6 @@
     transform: scale(1.12) rotate(20deg);
   }
 }
-
-/* ------- 底部雾中草浪 ------- */
 
 .wave {
   position: absolute;
@@ -332,8 +308,6 @@
   fill: rgba(255, 255, 255, 0.5);
 }
 
-/* ------- 入场动画 ------- */
-
 .fadeUp {
   opacity: 0;
   animation: fadeUp 0.85s cubic-bezier(0.22, 0.8, 0.32, 1) forwards;
@@ -350,8 +324,6 @@
   }
 }
 
-/* ================= 暗色模式 ================= */
-
 :global([data-theme='dark']) .veil {
   background: linear-gradient(
     180deg,
@@ -361,7 +333,6 @@
   );
 }
 
-/* 明信片是实物纸卡，暗色下保持纸感，只加深投影 */
 :global([data-theme='dark']) .miniPostcard {
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.3),
@@ -375,7 +346,6 @@
     0 0 0 5px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
-/* 明信片是实物纸卡，暗色下保持纸感，只加深投影 */
 :global([data-theme='dark']) .postcard {
   background: #f4f1e4;
   border-color: rgba(0, 0, 0, 0.18);
@@ -410,8 +380,6 @@
 :global([data-theme='dark']) .waveFront {
   fill: rgba(8, 20, 10, 0.62);
 }
-
-/* ================= 响应式（允许滚动） ================= */
 
 @media screen and (max-width: 996px) {
   .page {
@@ -458,8 +426,6 @@
     transform: rotate(-1.4deg);
   }
 }
-
-/* ================= 减少动态偏好 ================= */
 
 @media (prefers-reduced-motion: reduce) {
   .fadeUp,

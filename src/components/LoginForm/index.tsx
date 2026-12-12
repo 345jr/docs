@@ -2,13 +2,6 @@ import React, {useState} from 'react';
 
 import styles from './styles.module.css';
 
-/**
- * 共享的解锁/登录表单：在线编辑、私有文档、私有白板复用同一套视觉，仅标题不同。
- *
- * - 提交成功后由调用方处理跳转/状态与 toast；这里只清理输入框。
- * - 提交失败在本组件内联展示（调用方不再需要自己 catch 出 toast）。
- * - 提交按钮是输入框下方居中的文字按钮（不再挤在输入行右侧），加载时换成 spinner。
- */
 export default function LoginForm({
   title,
   hint = '输入访问密钥以继续',
@@ -111,7 +104,6 @@ export default function LoginForm({
   );
 }
 
-/** 后端错误原样是英文/HTTP 码，只有认得出含义时才展示，其余给一句中文兜底。 */
 function friendlyError(err: unknown): string {
   const msg = err instanceof Error ? err.message.trim() : '';
   if (!msg || /401|unauthori[sz]ed|invalid|forbidden/i.test(msg)) return '密钥不正确，请再试一次';

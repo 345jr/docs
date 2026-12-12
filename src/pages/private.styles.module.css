@@ -1,5 +1,3 @@
-/* 与 theme-classic DocItem/Layout/styles.module.css 保持一致（那边未导出，此处复制） */
-
 .docItemContainer header + *,
 .docItemContainer article > *:first-child {
   margin-top: 0;
@@ -10,8 +8,6 @@
     max-width: 75% !important;
   }
 }
-
-/* 与 theme-classic DocBreadcrumbs 保持一致（那边未导出，此处复制） */
 
 .breadcrumbsContainer {
   --ifm-breadcrumb-size-multiplier: 0.8;
@@ -26,14 +22,11 @@
   width: 1.1rem;
 }
 
-/* 与 theme-classic DocItem/TOC/Mobile 一致：桌面端隐藏移动端折叠 TOC */
 @media (min-width: 997px) {
   .tocMobile {
     display: none;
   }
 }
-
-/* 分类索引页（对齐 DocCategoryGeneratedIndexPage / DocCard） */
 
 .indexTitle {
   --ifm-h1-font-size: 3rem;

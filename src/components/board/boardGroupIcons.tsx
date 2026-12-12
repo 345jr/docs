@@ -1,14 +1,7 @@
 import React from 'react';
 
-/**
- * 分组图标登记表：前端只存图标名（后端按 `^[a-z0-9][a-z0-9-]{0,31}$` 校验），
- * 画法全在这里。全部是 16×16 线性图标，颜色跟随 `currentColor`。
- */
-
 type IconDef = {
-  /** 展示给用户的名字（图标选择器的 title / aria-label） */
   label: string;
-  /** 一条或多条 path 的 `d` */
   d: string[];
 };
 
@@ -79,12 +72,10 @@ const ICONS: Record<string, IconDef> = {
   },
 };
 
-/** 图标选择器里的顺序（精选用的王冠排第一）。 */
 export const GROUP_ICONS: {id: string; label: string}[] = Object.entries(ICONS).map(
   ([id, def]) => ({id, label: def.label}),
 );
 
-/** 分组配色：避开绿色（站点整体偏好冷色），深浅两种模式都能读。 */
 export const GROUP_COLORS: string[] = [
   '#c9971a',
   '#3b82f6',

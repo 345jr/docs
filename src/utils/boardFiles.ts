@@ -1,14 +1,3 @@
-/**
- * 白板图片：场景里给 Excalidraw 的永远是 data URL，落盘前换成 r2: 引用。
- *
- * Excalidraw 0.18 把 files[].dataURL 直接赋给 img.src，并且缩放时按 data URL
- * 做 atob。所以线上地址不能进画布。引用格式 r2:<sha256>.<ext>，字节在 R2，
- * 浏览器经同源 /editor/api/boards/blob 用 Bearer 取回后再转回 data URL。
- *
- * 读（还原）走字符串替换，因为它只发生在打开白板那一次；写（外置）走对象，
- * 因为保存是高频路径，而增量保存的正文里只有 files 可能带 data URL。
- */
-
 import {fetchBlob, putBlob} from './boardClient';
 
 export type SceneFiles = Record<string, unknown>;
@@ -42,7 +31,6 @@ function bytesToDataURL(mime: string, bytes: Uint8Array): string {
   return `data:${mime};base64,${btoa(binary)}`;
 }
 
-/** 从 JSON 文本里读出一个字符串。value 为 null 表示引号配对了但 JSON.parse 失败。 */
 function readJSONString(
   content: string,
   i: number,
@@ -71,10 +59,6 @@ function readJSONString(
   return null;
 }
 
-/**
- * 只替换 JSON 字符串的值，其余字节不动。replace 返回 null 表示保留原字符串。
- * 没有替换时返回原字符串（同一引用）。
- */
 function replaceJSONStrings(
   content: string,
   replace: (value: string) => string | null,
@@ -168,10 +152,6 @@ export async function externalizeFiles(files: SceneFiles): Promise<SceneFiles> {
   return Object.fromEntries(next);
 }
 
-/**
- * 只用已经上传过的缓存替换，不发请求。关页面时的 keepalive 请求体只有 64KB，
- * 来不及等上传，能瘦多少是多少，剩下的交给服务端保存时再外置。
- */
 export function externalizeFilesCached(files: SceneFiles): SceneFiles {
   const entries = entriesOf(files);
   if (!entries.some(([, file]) => isDataURL(dataURLOf(file)))) return files ?? {};
@@ -185,7 +165,6 @@ export function externalizeFilesCached(files: SceneFiles): SceneFiles {
   );
 }
 
-/** 打开白板后把 r2: 引用拉回来，还原成 Excalidraw 能画的 data URL。 */
 export async function hydrateScene(content: string): Promise<string> {
   const refs = collect(content, isRef);
   if (refs.length === 0) return content;
@@ -198,7 +177,6 @@ export async function hydrateScene(content: string): Promise<string> {
         urls.set(ref, dataURL);
         refByDataURL.set(dataURL, ref);
       } catch {
-        // 缺图就留着引用，画布上那一张不显示，其余内容照常打开。
       }
     }),
   );

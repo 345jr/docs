@@ -16,8 +16,6 @@ import TOCCollapsible from '@theme/TOCCollapsible';
 import {marked} from 'marked';
 import type {Tokens} from 'marked';
 import toast, {Toaster} from 'react-hot-toast';
-// 这里刻意用相对路径而非 `@site/` 别名：站点没有 tsconfig，`@site/*` 只由打包器解析，
-// tsc 会报 TS2307（模块找不到），进而让下游参数全部退化成隐式 any。
 import MarkdownView from '../components/private/MarkdownView';
 import LoginForm from '../components/LoginForm';
 import {
@@ -38,17 +36,6 @@ import type {
 } from '../types/privateTypes';
 import styles from './private.styles.module.css';
 
-/**
- * 私有文档阅读页：直接复用文档站的 DocRootLayout / DocSidebar / TOC 组件，
- * 视觉与公开文档完全一致（含侧边栏收起、移动端遮罩、active 高亮）。
- *
- * 登录与在线编辑共用同一密钥与 token（编辑器登录过这里就直接进）。
- * 每篇文档是真实路径 /private/<分类>/<文档>，因此侧边栏的 active 判定、
- * 分享/收藏链接都和文档站行为一致。
- */
-
-// ── front matter（只取 title，正文整体交给 MarkdownView）──
-
 function extractTitle(raw: string): string | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw);
   if (!m) return null;
@@ -65,7 +52,6 @@ function stripFrontMatter(raw: string): string {
   return m ? raw.slice(m[0].length) : raw;
 }
 
-/** 抽出正文开头的一级标题，渲染到 header 里（与公开文档的标题区一致）。 */
 function extractLeadingTitle(content: string): {body: string; title: string | null} {
   const m = /^#[ \t]+([^\n]*)\n?/.exec(content);
   if (!m) return {body: content, title: null};
@@ -74,15 +60,8 @@ function extractLeadingTitle(content: string): {body: string; title: string | nu
   return {body: content.slice(m[0].length).replace(/^\n+/, ''), title};
 }
 
-// ── FileEntry 树 → Docusaurus sidebar items ─────────
-
 const stripExt = (p: string) => p.replace(/\.mdx?$/, '');
 
-/** 文档树 → sidebar items：分类为 collapsible category，文档为 /private/<路径> 链接。
- *  href 保持原始 unicode（与 docs 插件一致，不做百分号编码），
- *  这样 active 判定（isSamePath）与 react-router 的 pathname 才能对上。
- *  分类也带 href（对齐公开文档 `_category_.json` 的 generated-index），
- *  否则分类标题不是链接，只能展开/收起。 */
 function toSidebarItems(nodes: FileEntry[] | null | undefined): SidebarItem[] {
   return (nodes || [])
     .filter((n) => n.is_dir || /\.mdx?$/i.test(n.name))
@@ -104,7 +83,6 @@ function toSidebarItems(nodes: FileEntry[] | null | undefined): SidebarItem[] {
     );
 }
 
-/** 按 URL slug（去掉扩展名的路径）在树里找文档节点。 */
 function findDocBySlug(
   nodes: FileEntry[] | null | undefined,
   slug: string,
@@ -120,7 +98,6 @@ function findDocBySlug(
   return null;
 }
 
-/** 按 URL slug（去掉扩展名的路径）在树里找分类（目录）节点。 */
 function findCategoryBySlug(
   nodes: FileEntry[] | null | undefined,
   slug: string,
@@ -138,9 +115,6 @@ function docLabel(node: FileEntry): string {
   return node.title || stripExt(node.name);
 }
 
-// ── 面包屑（对齐 theme-classic DocBreadcrumbs）────────
-
-/** 按目录路径找分类节点。 */
 function findCategoryByPath(
   nodes: FileEntry[] | null | undefined,
   path: string,
@@ -154,7 +128,6 @@ function findCategoryByPath(
   return null;
 }
 
-/** slug 的各级祖先分类 → 面包屑项；最后一项（当前页）href 传 null。 */
 function buildCrumbs(tree: FileEntry[], slug: string, currentLabel: string): Crumb[] {
   const parts = slug.split('/');
   const dirParts = parts.slice(0, -1);
@@ -205,8 +178,6 @@ function PrivateBreadcrumbs({crumbs}: PrivateBreadcrumbsProps) {
   );
 }
 
-// ── TOC（从 markdown 提取 h2/h3，锚点 id 与 MarkdownView 一致）──
-
 function slugifyHeading(text: string) {
   return text
     .toLowerCase()
@@ -227,9 +198,6 @@ function extractToc(content?: string): TocItem[] {
   }
 }
 
-// ── 主页面 ────────────────────────────────────────────
-
-/** 分类索引页：对应公开文档的 `_category_.json` generated-index。 */
 function CategoryIndex({node}: CategoryIndexProps) {
   const items = (node.children || []).filter(
     (n) => n.is_dir || /\.mdx?$/i.test(n.name),
@@ -269,8 +237,8 @@ export default function PrivatePage() {
 
   const [mounted, setMounted] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [tree, setTree] = useState<FileEntry[] | null>(null); // FileEntry[]
-  const [doc, setDoc] = useState<DocEntry | null>(null); // {path, title, content}
+  const [tree, setTree] = useState<FileEntry[] | null>(null);
+  const [doc, setDoc] = useState<DocEntry | null>(null);
   const [loadingDoc, setLoadingDoc] = useState(false);
 
   const slug = (() => {
@@ -286,7 +254,6 @@ export default function PrivatePage() {
     setToken(getToken());
   }, []);
 
-  // session 失效（含在编辑器那边失效）时回到登录页
   useEffect(() => {
     const onUnauthorized = () => {
       setToken(null);
@@ -297,7 +264,6 @@ export default function PrivatePage() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
-  // 登录后拉目录树
   useEffect(() => {
     if (!token) return undefined;
     let cancelled = false;
@@ -306,7 +272,6 @@ export default function PrivatePage() {
         if (!cancelled) setTree(items || []);
       })
       .catch((err: Error) => {
-        // 401 已由 privateClient 广播处理，这里只需安静退出
         if (!cancelled && getToken()) toast.error(err.message);
       });
     return () => {
@@ -314,11 +279,9 @@ export default function PrivatePage() {
     };
   }, [token]);
 
-  // 按 URL slug 加载文档
   useEffect(() => {
     if (!token || !tree) return undefined;
     if (!slug || findCategoryBySlug(tree, slug)) {
-      // 分类页（/private/<分类>）不拉正文，由索引页渲染
       setDoc(null);
       setLoadingDoc(false);
       return undefined;
@@ -361,7 +324,6 @@ export default function PrivatePage() {
   );
   const toc = useMemo(() => extractToc(doc?.content), [doc]);
 
-  // 面包屑：首页 › 各级分类 › 当前页
   const crumbs = useMemo(() => {
     if (!slug || !tree) return [];
     if (category) {
@@ -371,7 +333,6 @@ export default function PrivatePage() {
     return [];
   }, [slug, tree, category, doc]);
 
-  // 文档标题同步到浏览器标签页（与文档站行为一致）
   useEffect(() => {
     document.title = doc
       ? `${doc.title} | Lopop Docs`
@@ -380,7 +341,6 @@ export default function PrivatePage() {
         : '私有文档 | Lopop Docs';
   }, [doc, category]);
 
-  // 与 DocItem/Layout 一致：桌面右侧 TOC + 移动端折叠 TOC
   const tocDesktop =
     toc.length > 0 && (windowSize === 'desktop' || windowSize === 'ssr') ? (
       <TOC

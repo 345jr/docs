@@ -7,11 +7,6 @@ export const ADMONITION_TYPES = ['note', 'tip', 'info', 'warning', 'danger'] as 
 
 export type AdmonitionType = (typeof ADMONITION_TYPES)[number];
 
-/**
- * Docusaurus admonition 节点，round-trip 语法为 `:::type[标题]`。
- * 通过 markdownTokenizer / parseMarkdown / renderMarkdown 与 @tiptap/markdown 对接，
- * 保证编辑后仍输出 Docusaurus 3.1+ 的方括号标题写法。
- */
 export const Admonition = Node.create({
   name: 'admonition',
   group: 'block',
@@ -55,7 +50,6 @@ export const Admonition = Node.create({
     _tokens: MarkdownToken[],
     lexer: MarkdownLexerConfiguration,
   ): MarkdownToken | undefined => {
-      // :::type[标题] \n 内容 \n :::
       const match = /^:::(\w+)(?:\[([^\]]*)\])?\r?\n([\s\S]*?)\r?\n:::(?:\r?\n|$)/.exec(src);
       if (!match) return undefined;
       const [, type, title, text] = match;
@@ -82,7 +76,6 @@ export const Admonition = Node.create({
     const type = node.attrs?.type || 'note';
     const title = node.attrs?.title;
     const open = title ? `:::${type}[${title}]` : `:::${type}`;
-    // 关闭符必须独占一行，否则再次解析会被当成普通文本而转义方括号
     const content = String(helpers.renderChildren(node.content || [])).replace(/\n+$/, '');
     return `${open}\n${content}\n:::`;
   },

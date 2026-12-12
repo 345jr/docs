@@ -32,7 +32,6 @@ import GroupManagerModal from './GroupManagerModal';
 import {GroupIcon} from './boardGroupIcons';
 import styles from './styles.module.css';
 
-/** 「更新于」：今天显示时分，更早显示日期。 */
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -95,10 +94,34 @@ function IconInbox() {
   );
 }
 
-/**
- * 收起按钮箭头：与文档站 `@theme/Icon/Arrow` 完全一致（双人字 + 20px）。
- * 自己画个单箭头虽然更小，但与私有文档侧栏并排时一眼能看出不是同一套。
- */
+function IconPencil() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M11.2 2.3l2.5 2.5-8 8H3.2v-2.5z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M9.8 3.7l2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconTrash() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2.8 4.2h10.4M6.2 4.2V2.9h3.6v1.3M4.2 4.2l.6 8.6h6.4l.6-8.6M6.6 6.8v3.6M9.4 6.8v3.6"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function IconArrow() {
   return (
     <svg width="20" height="20" aria-hidden="true">
@@ -110,17 +133,14 @@ function IconArrow() {
   );
 }
 
-/** 分组容器在 dnd-kit 里的 id 前缀；后面跟分组 id（空串 = 无分组）。 */
 const SECTION_PREFIX = 'section:';
 
 type Section = {
-  /** 分组 id；空串表示「无分组」 */
   id: string;
   group: BoardGroup | null;
   boards: BoardSummary[];
 };
 
-/** 按分组把白板分桶，分组顺序即 sections 顺序，最后一段固定是「无分组」。 */
 function bucketize(boards: BoardSummary[], groups: BoardGroup[]): Section[] {
   const buckets = new Map<string, BoardSummary[]>();
   for (const g of groups) buckets.set(g.id, []);
@@ -150,7 +170,6 @@ type RowHandlers = {
   onSelect: (board: BoardSummary) => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
-  /** 移动到指定分组（空串 = 移出分组），插到该分组最前面 */
   onMove: (board: BoardSummary, groupId: string) => void;
 };
 
@@ -165,13 +184,6 @@ type RowShellProps = {
   dragging?: boolean;
 };
 
-/**
- * 一行白板 + 右键菜单。
- *
- * 行内不再有「更多操作」按钮：所有操作都在右键菜单里（Base UI ContextMenu，
- * Portal 到 body——早先手写的 absolute 菜单挂在 static 的 <li> 上会相对 aside
- * 定位，落到侧栏底部之外再被 overflow / clip-path 裁掉）。
- */
 function RowShell({
   board,
   active,
@@ -184,6 +196,7 @@ function RowShell({
 }: RowShellProps): React.ReactNode {
   const groupId = groupOf(board);
   const inFeatured = groupId === FEATURED_GROUP_ID;
+  const customGroups = groups.filter((g) => g.id !== FEATURED_GROUP_ID);
 
   return (
     <li
@@ -194,7 +207,6 @@ function RowShell({
       <ContextMenu.Root>
         <ContextMenu.Trigger className={styles.rowTrigger}>
           <div className={clsx(styles.row, active && styles.rowActive)}>
-            {/* 用 Infima 的 menu__link 类名，hover / active / 缩进直接继承文档站样式 */}
             <button
               type="button"
               className={clsx('menu__link', active && 'menu__link--active')}
@@ -214,24 +226,23 @@ function RowShell({
           <ContextMenu.Positioner className={styles.menuPositioner}>
             <ContextMenu.Popup className={styles.menu}>
               <ContextMenu.Item
-                className={clsx(
-                  styles.menuItem,
-                  styles.menuItemRow,
-                  !inFeatured && styles.menuItemFeatured,
-                )}
+                className={clsx(styles.menuItem, styles.menuItemFeatured)}
                 onClick={() => handlers.onMove(board, inFeatured ? '' : FEATURED_GROUP_ID)}>
-                {!inFeatured ? <GroupIcon icon="crown" /> : null}
-                {inFeatured ? '取消精选' : '加入精选'}
+                <span className={styles.menuIcon}>
+                  <GroupIcon icon="crown" />
+                </span>
+                <span className={styles.menuLabel}>
+                  {inFeatured ? '取消精选' : '加入精选'}
+                </span>
               </ContextMenu.Item>
 
               <ContextMenu.SubmenuRoot>
                 <ContextMenu.SubmenuTrigger
-                  className={clsx(
-                    styles.menuItem,
-                    styles.menuItemRow,
-                    styles.menuItemSub,
-                  )}>
-                  移动到分组
+                  className={clsx(styles.menuItem, styles.menuItemSub)}>
+                  <span className={styles.menuIcon}>
+                    <GroupIcon icon="folder" />
+                  </span>
+                  <span className={styles.menuLabel}>移动到分组</span>
                   <IconChevron />
                 </ContextMenu.SubmenuTrigger>
                 <ContextMenu.Portal>
@@ -239,29 +250,33 @@ function RowShell({
                     className={styles.menuPositioner}
                     sideOffset={4}>
                     <ContextMenu.Popup className={styles.menu}>
-                      {groups.map((g) => (
-                        <ContextMenu.Item
-                          key={g.id}
-                          className={clsx(styles.menuItem, styles.menuItemRow)}
-                          disabled={g.id === groupId}
-                          onClick={() => handlers.onMove(board, g.id)}>
-                          <span
-                            className={styles.menuGroupIcon}
-                            style={{color: g.color}}>
-                            <GroupIcon icon={g.icon} />
-                          </span>
-                          {g.name}
-                        </ContextMenu.Item>
-                      ))}
-                      <ContextMenu.Separator className={styles.menuSeparator} />
+                      {customGroups.length === 0 ? (
+                        <div className={styles.menuHint}>还没有自定义分组</div>
+                      ) : (
+                        customGroups.map((g) => (
+                          <ContextMenu.Item
+                            key={g.id}
+                            className={styles.menuItem}
+                            disabled={g.id === groupId}
+                            onClick={() => handlers.onMove(board, g.id)}>
+                            <span className={styles.menuIcon} style={{color: g.color}}>
+                              <GroupIcon icon={g.icon} />
+                            </span>
+                            <span className={styles.menuLabel}>{g.name}</span>
+                          </ContextMenu.Item>
+                        ))
+                      )}
+                      {customGroups.length > 0 ? (
+                        <ContextMenu.Separator className={styles.menuSeparator} />
+                      ) : null}
                       <ContextMenu.Item
-                        className={clsx(styles.menuItem, styles.menuItemRow)}
+                        className={styles.menuItem}
                         disabled={!groupId}
                         onClick={() => handlers.onMove(board, '')}>
-                        <span className={styles.menuGroupIcon}>
+                        <span className={styles.menuIcon}>
                           <IconInbox />
                         </span>
-                        无分组
+                        <span className={styles.menuLabel}>无分组</span>
                       </ContextMenu.Item>
                     </ContextMenu.Popup>
                   </ContextMenu.Positioner>
@@ -273,12 +288,18 @@ function RowShell({
               <ContextMenu.Item
                 className={styles.menuItem}
                 onClick={() => handlers.onRename(board)}>
-                重命名
+                <span className={styles.menuIcon}>
+                  <IconPencil />
+                </span>
+                <span className={styles.menuLabel}>重命名</span>
               </ContextMenu.Item>
               <ContextMenu.Item
                 className={clsx(styles.menuItem, styles.menuItemDanger)}
                 onClick={() => handlers.onDelete(board)}>
-                删除
+                <span className={styles.menuIcon}>
+                  <IconTrash />
+                </span>
+                <span className={styles.menuLabel}>删除</span>
               </ContextMenu.Item>
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
@@ -288,14 +309,10 @@ function RowShell({
   );
 }
 
-/** 分组内的行：可排序（组内拖拽 + 跨分组拖出）。 */
 function SortableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'>) {
   const {listeners, setNodeRef, transform, transition, isDragging} = useSortable({
     id: props.board.path,
   });
-  // 刻意不挂 useSortable 的 attributes（role="button" + tabIndex）：
-  // 行内已经有真正的按钮，套上去会变成「按钮里的按钮」。
-  // 只挂指针监听，键盘用户走右键菜单的「移动到分组」。
   return (
     <RowShell
       {...props}
@@ -307,7 +324,6 @@ function SortableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'l
   );
 }
 
-/** 无分组的行：只能拖出去（无分组按更新时间排序，不支持手动排序）。 */
 function DraggableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'>) {
   const {listeners, setNodeRef, isDragging} = useDraggable({id: props.board.path});
   return (
@@ -326,7 +342,6 @@ type SectionProps = {
   groups: BoardGroup[];
   handlers: RowHandlers;
   ready: boolean;
-  /** 有拖拽进行中：空分组露出落点提示，并撑出可放置的高度 */
   dragging: boolean;
   showDivider: boolean;
 };
@@ -399,11 +414,6 @@ function BoardSection({
   );
 }
 
-/**
- * 白板侧栏：与在线编辑的文件树同款视觉（Infima menu 观感 + 可收起）。
- * 白板按分组分段展示（内置「精选」+ 自定义分组，最后是无分组），段与段之间有分割线；
- * 分组内可拖拽排序、跨分组拖动，行的操作全在右键菜单里。
- */
 export default function BoardList({
   boards,
   groups,
@@ -420,14 +430,12 @@ export default function BoardList({
   onToggleCollapse,
 }: BoardListProps): React.ReactNode {
   const [keyword, setKeyword] = useState('');
-  // 只在首次拿到数据时播一次淡入；后续重排/切板不重放，否则列表会反复「闪亮」
   const [readyOnce, setReadyOnce] = useState(false);
   useEffect(() => {
     if (!loading && boards) setReadyOnce(true);
   }, [loading, boards]);
 
   const [managerOpen, setManagerOpen] = useState(false);
-  /** 正在拖的那块板（给 DragOverlay 用） */
   const [dragPath, setDragPath] = useState<string | null>(null);
 
   const searching = keyword.trim().length > 0;
@@ -442,13 +450,11 @@ export default function BoardList({
     );
   }, [boards, keyword]);
 
-  /** 完整列表的分组视图：所有布局改动都基于它，搜索不会丢成员 */
   const allSections = useMemo(() => bucketize(boards || [], groups), [boards, groups]);
   const sections = useMemo(
     () => (searching ? bucketize(shown, groups) : allSections),
     [searching, shown, groups, allSections],
   );
-  // 搜索时只显示有命中白板的分组
   const visibleSections = useMemo(
     () => (searching ? sections.filter((s) => s.boards.length > 0) : sections),
     [searching, sections],
@@ -466,14 +472,9 @@ export default function BoardList({
   );
 
   const sensors = useSensors(
-    // 留 6px 触发距离：点一下还是「打开白板」，拖动才算排序
     useSensor(PointerSensor, {activationConstraint: {distance: 6}}),
   );
 
-  /**
-   * 落点判定：指针压着的行优先于分组容器，否则空分组（只有容器可落）会被忽略；
-   * 指针不在任何可放置元素上时退回 closestCorners。
-   */
   const collisionDetection: CollisionDetection = useCallback((args) => {
     const within = pointerWithin(args);
     const rows = within.filter((c) => !String(c.id).startsWith(SECTION_PREFIX));
@@ -489,7 +490,6 @@ export default function BoardList({
     [groups, onLayoutChange],
   );
 
-  /** 右键菜单「移动到分组」：插到目标分组最前面（无分组则只是移出分组）。 */
   const moveBoard = useCallback(
     (board: BoardSummary, groupId: string) => {
       const next = allSections.map((s) => ({
@@ -535,7 +535,6 @@ export default function BoardList({
     if (fromId === null || toId === null) return;
 
     if (fromId === toId) {
-      // 无分组按更新时间排序，落回自己的容器也等于没动
       if (toId === '' || overIsSection) return;
       const section = allSections.find((s) => s.id === fromId);
       if (!section) return;
@@ -552,7 +551,6 @@ export default function BoardList({
       return;
     }
 
-    // 跨分组：落到目标行之前；落在分组容器上则追加到末尾
     const moving = allSections
       .flatMap((s) => s.boards)
       .find((b) => b.path === activePath);
@@ -621,12 +619,7 @@ export default function BoardList({
           />
         </div>
 
-        {/* 滚动容器与文档站侧栏同名同结构：`menu thin-scrollbar`，
-            细滚动条 + 内边距由 Infima 与本文件的 .sidebarScroll 共同决定。 */}
         <div className={clsx('menu', 'thin-scrollbar', styles.sidebarScroll)}>
-          {/* 只在「还没拿到过数据」时显示加载文案。刷新列表（reloadList）也会
-              把 loading 置 true，若此时整块替换成「加载中…」，列表会整体卸载
-              再重建，看起来就是侧栏闪了一下。保留旧数据等新数据覆盖即可。 */}
           {loading && !boards ? (
             <p className={styles.placeholder}>加载中…</p>
           ) : shown.length === 0 ? (
@@ -679,9 +672,6 @@ export default function BoardList({
         </button>
       </div>
 
-      {/* 收起态：与文档站一致，在裁切后的窄列上盖一个撑满高度的展开按钮。
-          注意必须放在 .sidebarInner 外面——内层在收起态是 visibility: hidden，
-          放在里面会连展开按钮一起隐形，用户就没法再展开了。 */}
       {collapsed && (
         <button
           type="button"
@@ -700,7 +690,6 @@ export default function BoardList({
         onCancel={() => setManagerOpen(false)}
         onSave={(next) => {
           setManagerOpen(false);
-          // 只换分组表：被删掉的分组里的板由后端散成「无分组」
           onLayoutChange(buildLayout(next, boards || []));
         }}
       />

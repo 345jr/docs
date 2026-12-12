@@ -1,10 +1,4 @@
-/* 私有白板：侧栏与弹窗样式（页面骨架在 pages/whiteboard.module.css） */
-
-/* 与文档站一致：侧栏底色就是页面底色，不额外铺 surface 色。
-   原来这里是 var(--ifm-background-surface-color)，深色模式下侧栏会比正文
-   区亮一档，和私有文档侧栏并排一看就是两套东西。 */
 .sidebar {
-  /* 与文档站 --doc-sidebar-width、在线编辑侧栏一致 */
   width: var(--doc-sidebar-width, 300px);
   flex-shrink: 0;
   position: relative;
@@ -18,7 +12,6 @@
   transition: width var(--ifm-transition-fast) ease;
 }
 
-/* 内层固定宽度：收起时外层只做裁切，内容不回流，避免文字被挤压 */
 .sidebarInner {
   width: var(--doc-sidebar-width, 300px);
   flex: 1;
@@ -27,16 +20,13 @@
   flex-direction: column;
 }
 
-/* 收起态：与文档站一致，整列内容直接隐藏（不是靠外层裁切）。
-   早先只把外层宽度收到 30px + overflow:hidden，结果 300px 宽的标题、
-   搜索框、列表项会横向被裁剩一条边，出现「白」「te」这类残影。 */
 .sidebarCollapsed .sidebarInner {
   opacity: 0;
   visibility: hidden;
 }
 
 .sidebarCollapsed {
-  width: 30px; /* 对齐文档站 --doc-sidebar-hidden-width */
+  width: 30px;
   cursor: pointer;
 }
 
@@ -111,8 +101,6 @@
   border-color: var(--ifm-color-primary);
 }
 
-/* 列表出现时淡入：与画布的交叉淡入同步，避免侧栏「啪」地多出两行。
-   只在首次就绪时生效（React 会保留这个节点，后续切换白板不重放动画）。 */
 .sidebarList {
   animation: sidebarListIn 0.24s ease both;
 }
@@ -132,7 +120,6 @@
   }
 }
 
-/* 与在线编辑 .sidebarScroll 完全一致的内边距与字重 */
 .sidebarScroll {
   flex: 1;
   min-height: 0;
@@ -142,9 +129,6 @@
   font-weight: var(--ifm-font-weight-semibold);
 }
 
-/* 与文档站侧栏（DocSidebar/Desktop/Content 的 `menu thin-scrollbar`）一致：
-   右侧留 0 并交给 scrollbar-gutter 占位，滚动条走 Infima 的 .thin-scrollbar。
-   少了这一条，白板侧栏滚动条是系统默认粗条，且内容会随滚动条出现而抖动。 */
 @supports (scrollbar-gutter: stable) {
   .sidebarScroll {
     padding: 0.5rem 0 0.5rem 0.5rem;
@@ -152,9 +136,6 @@
   }
 }
 
-/* Infima 的 menu__link 面向 <a> 设计，用在 <button> 上需要补齐：
-   button 自带 border/background/padding，不清掉会露出浏览器默认的
-   「2px outset 黑边 + 灰色底」（在线编辑的侧栏也是这么处理的）。 */
 .sidebarScroll :global(button.menu__link) {
   width: 100%;
   text-align: left;
@@ -163,19 +144,13 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  /* 两行内容（标题 + 时间）需要纵向排布，Infima 默认是横向 flex */
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  /* 内边距与圆角完全跟 Infima 的 .menu__link 走（0.375rem 0.75rem / 0.25rem），
-     不要写死：写死成 0.375rem 0.5rem + 0.4rem 会比文档站侧栏左右窄 4px、
-     圆角大 2.4px，两处侧栏并排看就不像同一套 UI。 */
   line-height: 1.25;
 }
 
-/* hover / active 由 Infima 的 .menu__link 规则给，但那是针对 <a> 的；
-   这里用行容器兜住背景，保证点击态与文档站一致 */
 .sidebarScroll :global(button.menu__link:hover) {
   background: var(--ifm-menu-color-background-hover);
   color: var(--ifm-menu-color);
@@ -186,8 +161,6 @@
   outline-offset: -2px;
 }
 
-/* ── 单行 ─────────────────────────────────────────── */
-
 .row {
   position: relative;
   display: flex;
@@ -195,12 +168,10 @@
   border-radius: var(--ifm-global-radius, 0.4rem);
 }
 
-/* 选中态由 Infima 的 .menu__link--active 负责，这里只兜底行容器圆角 */
 .rowActive {
   background: var(--ifm-menu-color-background-active);
 }
 
-/* 右键菜单的触发区：整行都是触发区，撑满 <li> 的宽度 */
 .rowTrigger {
   display: block;
   cursor: default;
@@ -214,14 +185,10 @@
   text-overflow: ellipsis;
 }
 
-/* ── 分组 ─────────────────────────────────────────── */
-
 .groupSection {
   min-width: 0;
 }
 
-/* 分组小标题：颜色由分组自己的 color 决定（精选是金色）。
-   小字对对比度敏感：浅色模式压暗一点，深色模式提亮一点，自定义颜色也能读。 */
 .groupHead {
   display: flex;
   align-items: center;
@@ -255,20 +222,16 @@
   opacity: 0.65;
 }
 
-/* 分组之间的分割线：分组小标题之上、无分组白板之上都有一道 */
 .groupDivider {
   height: 1px;
   margin: 0.45rem 0.75rem 0.2rem;
   background: var(--ifm-toc-border-color);
 }
 
-/* ── 拖拽（@dnd-kit）─────────────────────────────── */
-
 .dragging {
   opacity: 0.4;
 }
 
-/* 拖拽进行中：空分组也撑出一点高度，否则没有落点 */
 .sectionDroppable {
   min-height: 1.5rem;
 }
@@ -286,7 +249,6 @@
   list-style: none;
 }
 
-/* 跟手移动的拖拽镜像：比原行略亮、带阴影 */
 .dragGhost {
   display: flex;
   flex-direction: column;
@@ -318,34 +280,57 @@
   opacity: 0.75;
 }
 
-/* ── 行内菜单（Base UI Menu，Portal 到 body）────────── */
-
 .menuPositioner {
-  /* 侧栏是 300px 的 z-index 上下文；菜单要盖在它和画布之上 */
   z-index: calc(var(--ifm-z-index-fixed) + 1);
 }
 
 .menu {
-  min-width: 110px;
-  padding: 0.25rem;
-  border: 1px solid var(--ifm-color-emphasis-300);
-  border-radius: 8px;
+  min-width: 176px;
+  max-width: 260px;
+  padding: 5px;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
   background: var(--ifm-background-surface-color);
-  box-shadow: var(--ifm-global-shadow-md);
+  box-shadow:
+    0 14px 34px rgb(0 0 0 / 22%),
+    0 2px 8px rgb(0 0 0 / 10%);
   display: flex;
   flex-direction: column;
+  gap: 1px;
+  font-size: 0.82rem;
+  font-weight: var(--ifm-font-weight-normal);
+  line-height: 1.4;
+  color: var(--ifm-font-color-base);
+  outline: none;
+  transform-origin: var(--transform-origin, top left);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
+}
+
+.menu[data-starting-style],
+.menu[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.96);
 }
 
 .menuItem {
-  padding: 0.35rem 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.5rem;
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--ifm-font-color-base);
+  color: inherit;
   font: inherit;
-  font-size: 0.84rem;
   text-align: left;
   cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition:
+    background-color 0.1s ease,
+    color 0.1s ease;
 }
 
 .menuItem:hover,
@@ -353,18 +338,45 @@
   background: var(--ifm-color-emphasis-100);
 }
 
-/* 带图标的菜单项（「精选」）：图标和文字排一行 */
-.menuItemRow {
-  display: flex;
+.menuIcon {
+  display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--ifm-color-emphasis-600);
 }
 
-.menuItemFeatured {
+.menuLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuItemSub > svg:last-child {
+  flex-shrink: 0;
+  opacity: 0.5;
+  transition:
+    opacity 0.1s ease,
+    transform 0.1s ease;
+}
+
+.menuItemSub[data-highlighted] > svg:last-child,
+.menuItemSub:hover > svg:last-child {
+  opacity: 0.9;
+  transform: translateX(1px);
+}
+
+.menuItemFeatured,
+.menuItemFeatured .menuIcon {
   color: #a17a12;
 }
 
-:global([data-theme='dark']) .menuItemFeatured {
+:global([data-theme='dark']) .menuItemFeatured,
+:global([data-theme='dark']) .menuItemFeatured .menuIcon {
   color: #e8c15a;
 }
 
@@ -380,13 +392,19 @@
   background: rgb(232 193 90 / 14%);
 }
 
-.menuItemDanger {
+.menuItemDanger,
+.menuItemDanger .menuIcon {
   color: var(--ifm-color-danger);
 }
 
-/* 当前已在的分组：不可点、压暗 */
+.menuItemDanger:hover,
+.menuItemDanger[data-highlighted] {
+  color: var(--ifm-color-danger);
+  background: color-mix(in srgb, var(--ifm-color-danger) 12%, transparent);
+}
+
 .menuItem[data-disabled] {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: default;
 }
 
@@ -395,25 +413,18 @@
   background: transparent;
 }
 
-/* 子菜单触发项：文字左、箭头右 */
-.menuItemSub {
-  justify-content: space-between;
-}
-
-.menuGroupIcon {
-  display: inline-flex;
-  flex-shrink: 0;
+.menuHint {
+  padding: 0.35rem 0.5rem 0.4rem calc(0.5rem + 16px + 0.55rem);
+  font-size: 0.76rem;
+  color: var(--ifm-color-emphasis-500);
 }
 
 .menuSeparator {
   height: 1px;
-  margin: 0.2rem 0.3rem;
+  margin: 4px 6px;
   background: var(--ifm-color-emphasis-200);
 }
 
-/* 侧栏顶部右侧只放一行保存状态（标题改名已改走行内「更多操作」菜单）。
-   贴在图标按钮左边、右对齐；状态为 idle 时 SaveIndicator 返回 null，
-   容器空了就整块隐藏，不占位也不把图标按钮挤走。 */
 .sidebarStatus {
   margin-left: auto;
   flex-shrink: 1;
@@ -430,8 +441,6 @@
   display: none;
 }
 
-/* ── 收起按钮：对齐文档站 CollapseButton ───────────── */
-
 .collapseBtn {
   height: 40px;
   width: 100%;
@@ -440,8 +449,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 与文档站一致：四边都有 border（用的是 .button--secondary 的变量色），
-     圆角归零，靠 sticky 贴底。 */
   border: 1px solid var(--ifm-toc-border-color);
   border-radius: 0;
   background-color: transparent;
@@ -463,19 +470,15 @@
   background-color: rgb(255 255 255 / 10%);
 }
 
-/* 文档站的箭头朝左（«），展开态与收起态靠父类旋转。
-   IconArrow 原图指向右（»），需要基础态就旋转 180°，否则收起态会反成展开。 */
 .collapseBtn svg {
   transform: rotate(180deg);
   margin-top: 4px;
 }
 
 .sidebarCollapsed .collapseBtn {
-  /* 收起态下内层（含这个按钮）整体隐形，只留下面的 .expandBtn */
   display: none;
 }
 
-/* 收起态的展开按钮：与文档站 ExpandButton 一致，撑满窄列高度 */
 .expandBtn {
   position: absolute;
   top: 0;
@@ -508,7 +511,6 @@
   background-color: rgb(255 255 255 / 10%);
 }
 
-/* 展开态箭头朝左（«），收起态朝右（»） */
 .expandBtn svg {
   transform: none;
   margin-top: 4px;
@@ -521,8 +523,6 @@
   color: var(--ifm-color-emphasis-600);
   font-weight: var(--ifm-font-weight-normal);
 }
-
-/* ── 命名对话框（Base UI Dialog，与在线编辑同源）────── */
 
 .modalBackdrop {
   position: fixed;
@@ -654,9 +654,6 @@
   border-color: var(--ifm-color-primary-dark);
 }
 
-/* ── 分组管理模态框 ───────────────────────────────── */
-
-/* 比命名对话框宽一档：分组行要放下图标、名称、数量和操作按钮 */
 .modalWide {
   width: min(520px, calc(100vw - 2rem));
   max-height: min(80vh, 640px);
@@ -716,7 +713,6 @@
   background: transparent;
   color: var(--ifm-color-emphasis-500);
   cursor: grab;
-  /* 触屏拖拽手柄不能被浏览器当成滚动 */
   touch-action: none;
 }
 
@@ -777,7 +773,6 @@
   border-top: 1px solid var(--ifm-color-emphasis-200);
 }
 
-/* 新建分组的面板独立成框（编辑时它已经嵌在分组行里了） */
 .groupFormStandalone {
   margin-top: 0.5rem;
   border: 1px solid var(--ifm-color-emphasis-200);
@@ -875,8 +870,6 @@
   background: var(--ifm-color-emphasis-100);
 }
 
-/* ── 移动端 ───────────────────────────────────────── */
-
 @media (max-width: 996px) {
   .sidebar {
     position: absolute;
@@ -892,15 +885,11 @@
   }
 }
 
-/* ── 画布容器 ─────────────────────────────────────── */
-
 .canvasHost {
   position: absolute;
   inset: 0;
 }
 
-/* 仍然被 loading 盖着：先别露出来，等 loading 淡出时再一起淡入，
-   否则画布会在 loading 还没浮现时就整块出现。 */
 .canvasHost:not([data-obscured]) {
   animation: canvasFadeIn 0.3s ease both;
 }
@@ -921,7 +910,6 @@
 }
 
 .canvasHost > :global(.excalidraw) {
-  /* Excalidraw 默认 height:100%；父容器是 absolute inset-0，能拿到高度 */
   height: 100%;
 }
 
@@ -943,8 +931,6 @@
   font-size: 0.8rem;
   color: var(--ifm-color-emphasis-600);
 }
-
-/* ── 侧栏保存状态灯 ───────────────────────────────── */
 
 .save {
   display: inline-flex;
@@ -1018,11 +1004,6 @@
   }
 }
 
-/* ── 画布加载态（CanvasLoading）─────────────────────── */
-
-/* 画布区居中 loading：转圈 + 一行小字（组件见 components/board/CanvasLoading）。
-   列表请求、读白板、Excalidraw 整包下载三个阶段共用它，只换文案，
-   避免不同占位样式互相切换造成闪烁。 */
 .canvasLoading {
   position: absolute;
   inset: 0;
@@ -1033,13 +1014,11 @@
   justify-content: center;
   gap: 0.7rem;
   color: var(--ifm-color-emphasis-600);
-  /* 盖住底下的画布，淡出时才露出内容 */
   background: var(--ifm-background-color);
   opacity: 1;
   transition: opacity 0.28s ease;
 }
 
-/* 加载完成：淡出后不拦截点击，也不再占据无障碍焦点 */
 .canvasLoading[data-hidden] {
   opacity: 0;
   pointer-events: none;
@@ -1049,7 +1028,6 @@
   width: 22px;
   height: 22px;
   border: 2px solid var(--ifm-color-emphasis-300);
-  /* 只用一边上色做出「缺一段」的转圈感，不引任何动画库 */
   border-top-color: var(--ifm-color-primary);
   border-radius: 50%;
   animation: boardSpin 0.8s linear infinite;

@@ -1,8 +1,3 @@
-/**
- * 首页主题「幸运四叶草」（默认主题）：清晨草地背景 + 漂浮四叶草粒子
- * + 扇形特性便签 + 幸运小龙吉祥物。素材与样式全部内聚在本目录，
- * 登记见 ../registry.ts。
- */
 import React from 'react';
 import clsx from 'clsx';
 
@@ -15,7 +10,6 @@ import postcardCollage from '../../../static/img/home/postcard-collage-20261014-
 
 import styles from './styles.module.css';
 
-/** 四叶草 SVG：四片心形叶子 + 一根叶柄，颜色跟随 currentColor */
 function Clover({className}: {className?: string}): React.ReactNode {
   const leaf =
     'M0 0 C -15 -11, -21 -24, -12 -32 C -6 -37, 0 -32, 0 -25 ' +
@@ -38,7 +32,6 @@ function Clover({className}: {className?: string}): React.ReactNode {
   );
 }
 
-/** 四芒星 SVG：幸运闪光 */
 function Sparkle({className}: {className?: string}): React.ReactNode {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
@@ -50,14 +43,6 @@ function Sparkle({className}: {className?: string}): React.ReactNode {
   );
 }
 
-/**
- * 全屏漂浮的四叶草粒子。
- *
- * 位置 / 大小 / 时长 / 透明度全部手写编排：铺满全屏但不排成网格，
- * 大小跨 14–34px、时长跨 8–13.5s、延迟打散到 5.6s，避免「同一批
- * 复制粘贴」的均匀感。密度按「氛围元素要么成气候要么没有」的
- * 原则拉到 28 颗，让边缘也留不下空白。
- */
 const FLOATING_CLOVERS = [
   {left: '2%', top: '10%', size: 34, delay: '0s', duration: '11s', opacity: 0.34},
   {left: '8%', top: '30%', size: 18, delay: '5.2s', duration: '9.5s', opacity: 0.24},
@@ -89,10 +74,6 @@ const FLOATING_CLOVERS = [
   {left: '93%', top: '12%', size: 15, delay: '4.9s', duration: '10s', opacity: 0.2},
 ];
 
-/**
- * 闪光粒子：金色为主，掺约 1/3 淡奶油色（tone: 'pale'）制造冷暖层次。
- * 大小 9–16px、闪烁相位打散，密而不整齐。
- */
 const SPARKLES: {left: string; top: string; size: number; delay: string; tone?: 'pale'}[] = [
   {left: '6%', top: '18%', size: 14, delay: '0s'},
   {left: '11%', top: '40%', size: 10, delay: '1.1s', tone: 'pale'},
@@ -118,10 +99,6 @@ const SPARKLES: {left: string; top: string; size: number; delay: string; tone?: 
   {left: '95%', top: '80%', size: 12, delay: '0.6s'},
 ];
 
-/**
- * 左栏三张明信片：幸运元素 × 三种艺术风格，由 Seedream 生成
- * variant 对应 styles.module.css 里的纸色 / 错落角度
- */
 const POSTCARDS = [
   {
     img: postcardClover,
@@ -146,7 +123,6 @@ const POSTCARDS = [
   },
 ];
 
-/** 右栏明信片：奶白纸框 + 齿孔邮票 + 邮戳，静置无动效，像随手搁在草地上的一封信 */
 function MascotPostcard(): React.ReactNode {
   return (
     <figure className={styles.postcard}>
@@ -210,7 +186,6 @@ export default function CloverHome(): React.ReactNode {
       </div>
 
       <div className={styles.stage}>
-        {/* 左栏：三张风格各异的明信片，像随手摊在草地上的收藏 */}
         <section className={styles.intro}>
           <div className={clsx(styles.fan, styles.fadeUp)} style={{animationDelay: '0.2s'}}>
             {POSTCARDS.map((p) => (
@@ -231,13 +206,11 @@ export default function CloverHome(): React.ReactNode {
           </div>
         </section>
 
-        {/* 右栏：幸运小龙明信片 */}
         <section className={clsx(styles.mascotPane, styles.fadeUp)} style={{animationDelay: '0.3s'}}>
           <MascotPostcard />
         </section>
       </div>
 
-      {/* 底部雾中草浪 */}
       <svg
         className={styles.wave}
         viewBox="0 0 1440 120"

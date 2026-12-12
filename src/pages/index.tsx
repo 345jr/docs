@@ -1,11 +1,3 @@
-/**
- * 首页外壳：只负责「当前用哪个主题」，具体渲染全部交给
- * src/home-themes/<主题>/ 下的组件（注册表见 home-themes/registry.ts）。
- *
- * SSR 与 hydration 首帧固定渲染默认主题；挂载后读 localStorage
- * 恢复用户选择，并监听导航栏「主题」模态框广播的切换事件
- * （两棵组件树，靠 CustomEvent 通信）以及跨标签页的 storage 事件。
- */
 import React, {useEffect, useState} from 'react';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Layout from '@theme/Layout';
