@@ -28,10 +28,9 @@ import {
   readBoard,
   renameBoard,
   saveBoardKeepalive,
+  saveBoardLayout,
   saveBoardPatch,
   saveBoardScene,
-  saveFeaturedOrder,
-  setBoardFeatured,
   unlock,
 } from '../utils/boardClient';
 import {
@@ -59,7 +58,15 @@ import {
   readTitle,
   titleToPath,
 } from '../utils/boardScene';
+import {
+  DEFAULT_FEATURED_GROUP,
+  applyLayoutToBoards,
+  groupOf,
+  ungroupedInsertIndex,
+} from '../utils/boardLayout';
 import type {
+  BoardGroup,
+  BoardLayout,
   BoardSummary,
   CanvasChange,
   ExcalidrawApi,
@@ -112,37 +119,6 @@ function errMsg(e: unknown): string {
 function baselineOf(content: string): SceneBaseline | null {
   const scene = parseScene(content);
   return scene ? createBaseline(scene) : null;
-}
-
-/**
- * 按精选顺序重排列表：精选在前（严格按 `paths` 的顺序），
- * 其余（含刚取消精选的板）按更新时间降序，与服务端的排法一致。
- * 服务端返回的顺序才是权威，本地只做一次贴合。
- */
-function applyPins(list: BoardSummary[], paths: string[]): BoardSummary[] {
-  const pinned = new Set(paths);
-  const byPath = new Map(list.map((b) => [b.path, b]));
-  const head: BoardSummary[] = [];
-  for (const p of paths) {
-    const board = byPath.get(p);
-    if (board) head.push({...board, featured: true});
-  }
-  const tail = list
-    .filter((b) => !pinned.has(b.path))
-    .map((b) => (b.featured ? {...b, featured: false} : b))
-    // 取消精选的板要回到它按更新时间该在的位置，而不是停在精选组下方第一位；
-    // 服务端普通列表本来就是 updated_at 降序，这里照同一规则排一次。
-    .sort((a, b) => {
-      if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
-      return a.path < b.path ? -1 : 1;
-    });
-  return [...head, ...tail];
-}
-
-/** 普通（未精选）白板在列表里的插入点：精选组之后的第一位。 */
-function restInsertIndex(list: BoardSummary[]): number {
-  const idx = list.findIndex((b) => b.featured !== true);
-  return idx === -1 ? list.length : idx;
 }
 
 // ── 命名对话框（新建 / 重命名共用）────────────────────
@@ -237,6 +213,7 @@ export default function WhiteboardPage(): React.ReactNode {
   const [mounted, setMounted] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
+  const [groups, setGroups] = useState<BoardGroup[]>([DEFAULT_FEATURED_GROUP]);
   const [loadingList, setLoadingList] = useState(false);
   const [current, setCurrent] = useState<Current | null>(null);
   const [loadingBoard, setLoadingBoard] = useState(false);
@@ -340,7 +317,9 @@ export default function WhiteboardPage(): React.ReactNode {
   const reloadList = useCallback(async () => {
     setLoadingList(true);
     try {
-      setBoards(await fetchBoards());
+      const {boards: list, groups: groupList} = await fetchBoards();
+      setBoards(list);
+      setGroups(groupList);
     } catch (err) {
       // 401 已由 boardClient 广播处理，这里只提示其余错误
       if (getToken()) toast.error(errMsg(err));
@@ -439,13 +418,13 @@ export default function WhiteboardPage(): React.ReactNode {
             const hit = list.find((b) => b.path === cur.path);
             if (!hit) return list;
             const next = {...hit, size: res.size, updated_at: res.updated_at};
-            // 精选组内的顺序由精选决定，不能因为保存就跳到第一；
-            // 普通白板保存后回到「普通组第一位」（服务端按 updated_at 排序）。
-            if (hit.featured) {
+            // 分组内的顺序由布局决定，不能因为保存就跳到第一；
+            // 无分组的白板保存后回到「无分组第一位」（服务端按 updated_at 排序）。
+            if (groupOf(hit)) {
               return list.map((b) => (b.path === cur.path ? next : b));
             }
             const rest = list.filter((b) => b.path !== cur.path);
-            const pos = restInsertIndex(rest);
+            const pos = ungroupedInsertIndex(rest);
             return [...rest.slice(0, pos), next, ...rest.slice(pos)];
           });
         }
@@ -696,16 +675,17 @@ export default function WhiteboardPage(): React.ReactNode {
         setDialog(null);
         const createdContent = created.content || emptyScene();
         baselineRef.current = baselineOf(createdContent);
-        // 本地先插入列表（新建的没有精选，落在精选组之后的第一位）
+        // 本地先插入列表（新建的白板没有分组，落在无分组的第一位）
         const createdRow: BoardSummary = {
           path: created.path,
           title: created.title || title,
           size: byteSize(createdContent),
           updated_at: new Date().toISOString(),
+          group: '',
         };
         setBoards((list) => {
           const arr = (list || []).filter((b) => b.path !== created.path);
-          const pos = restInsertIndex(arr);
+          const pos = ungroupedInsertIndex(arr);
           return [...arr.slice(0, pos), createdRow, ...arr.slice(pos)];
         });
         lastPushedRef.current = null;
@@ -791,35 +771,25 @@ export default function WhiteboardPage(): React.ReactNode {
     [replacePath, reloadList],
   );
 
-  // ── 精选 ──────────────────────────────────────────
+  // ── 侧栏布局（分组 + 成员顺序）────────────────────
 
-  const handleFeature = useCallback(
-    async (board: BoardSummary, featured: boolean) => {
+  const applyLayout = useCallback((layout: BoardLayout) => {
+    setGroups(layout.groups);
+    setBoards((list) => (list ? applyLayoutToBoards(list, layout) : list));
+  }, []);
+
+  /** 侧栏布局变了（拖拽、右键移动、分组增删改）：先乐观更新，再整表落盘。 */
+  const handleLayoutChange = useCallback(
+    async (layout: BoardLayout) => {
+      applyLayout(layout);
       try {
-        const paths = await setBoardFeatured(board.path, featured);
-        setBoards((list) => (list ? applyPins(list, paths) : list));
-        toast.success(featured ? '已加入精选' : '已取消精选');
+        applyLayout(await saveBoardLayout(layout));
       } catch (err) {
-        toast.error(errMsg(err));
+        toast.error(`分组保存失败：${errMsg(err)}`);
         void reloadList();
       }
     },
-    [reloadList],
-  );
-
-  /** 精选组内拖拽：先按新顺序乐观重排，再整表提交。 */
-  const handleReorderFeatured = useCallback(
-    async (paths: string[]) => {
-      setBoards((list) => (list ? applyPins(list, paths) : list));
-      try {
-        const saved = await saveFeaturedOrder(paths);
-        setBoards((list) => (list ? applyPins(list, saved) : list));
-      } catch (err) {
-        toast.error(`精选顺序保存失败：${errMsg(err)}`);
-        void reloadList();
-      }
-    },
-    [reloadList],
+    [applyLayout, reloadList],
   );
 
   // 重载：把服务端最新内容拉回来（冲突时用）
@@ -872,6 +842,7 @@ export default function WhiteboardPage(): React.ReactNode {
             )}
             <BoardList
               boards={boards}
+              groups={groups}
               activePath={current?.path ?? null}
               loading={loadingList}
               collapsed={collapsed}
@@ -882,8 +853,7 @@ export default function WhiteboardPage(): React.ReactNode {
               }}
               onRename={(b) => setDialog({mode: 'rename', board: b})}
               onDelete={(b) => void handleDelete(b)}
-              onFeature={(b, featured) => void handleFeature(b, featured)}
-              onReorderFeatured={(paths) => void handleReorderFeatured(paths)}
+              onLayoutChange={(layout) => void handleLayoutChange(layout)}
               onToggleCollapse={() => setCollapsed((v) => !v)}
               headerStatus={
                 <SaveIndicator

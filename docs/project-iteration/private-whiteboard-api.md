@@ -12,6 +12,7 @@ tags: [站点建设, 前端, 后端]
 :::tip[实现状态]
 前端与后端均已上线（2026-11-01）。本文既是接口约定，也是实现记录——第六节的验收清单已逐条跑过。
 2026-12-07 起保存走增量（`patch`）+ gzip 请求体，无变化时直接跳过写盘，详见第二节 3。
+2026-12-12 起侧栏支持自定义分组（内置「精选」+ 自定义分组 + 无分组），行操作改右键菜单，拖拽改用 `@dnd-kit`，详见第二节 8。
 :::
 
 ## 一、代码分布
@@ -22,7 +23,10 @@ tags: [站点建设, 前端, 后端]
 | --- | --- |
 | `src/pages/whiteboard.tsx` | 页面：登录门、左右两栏骨架、保存调度、冲突处理 |
 | `src/components/board/BoardCanvas.tsx` | 唯一 import Excalidraw 的地方，客户端渲染 + 按需加载样式/字体 |
-| `src/components/board/BoardList.tsx` | 白板列表（搜索、行内「更多操作」菜单改名/删除/精选、精选分组与拖拽排序、可收起）；底部 `footer` 插槽只放保存状态灯 |
+| `src/components/board/BoardList.tsx` | 白板列表（搜索、右键菜单改名/删除/精选/移动分组、分组分段与分割线、`@dnd-kit` 拖拽排序、可收起）；顶部右侧放保存状态灯 |
+| `src/components/board/GroupManagerModal.tsx` | 分组管理模态框：新建/编辑（名称、图标、颜色）/删除自定义分组，拖拽调整分组顺序 |
+| `src/components/board/boardGroupIcons.tsx` | 分组图标登记表（只存图标名）与预设配色 |
+| `src/utils/boardLayout.ts` | 布局纯逻辑：列表 ↔ 布局（分组 + 成员顺序）互转、内置精选分组兜底 |
 | `src/components/board/SaveIndicator.tsx` | 侧栏底部的保存状态灯（idle 时返回 null，footer 随之隐藏） |
 | `src/utils/boardClient.ts` | 接口封装（本文的调用方）；保存请求体 gzip 压缩 |
 | `src/utils/boardFiles.ts` | 图片 data URL 与 `r2:` 引用互转；保存前上传，打开时拉回 |
@@ -36,6 +40,7 @@ tags: [站点建设, 前端, 后端]
 | 文件 | 作用 |
 | --- | --- |
 | `internal/privateboards/store.go` | `Store`：`root` + `writeMu` + rev 索引；`List / Read / Save / Create / Rename / Delete`。保存前外置图片 |
+| `internal/privateboards/groups.go` | 侧栏布局：分组与成员（`.groups.json`）、`Layout / Groups / SetLayout`，以及兼容旧前端的 `Pins / SetPin / SetPins` |
 | `internal/privateboards/blobs.go` | data URL ↔ `r2:` 引用，上传/读取走 `ObjectStore` |
 | `internal/privateboards/r2.go` | Cloudflare R2 的 SigV4 客户端（不引 aws-sdk） |
 | `internal/handlers/privateboards.go` | 白板 CRUD + `POST/GET /boards/blob`。`ready()` + `requireSession()` 照抄 `privatedocs.go` |
@@ -56,8 +61,10 @@ tags: [站点建设, 前端, 后端]
 - 改名 = 改文件名（标题就是文件名主干），路径与标题始终一致；重名时退化为「只改标题」。
 - 布局是纯左右两栏：左侧栏占满导航栏以下的高度，右侧是画布；原来横贯整屏的顶栏已移除，只保留侧栏底部一行保存状态。
 - 侧栏视觉与私有文档（`DocSidebar`）逐项对齐：滚动容器挂 `menu thin-scrollbar`、菜单项内边距/圆角走 Infima 变量、侧栏底色透明、收起按钮四边描边 + 双人字箭头、收起态整列内容 `visibility: hidden` 并在窄列上盖满高的展开按钮。
-- 改名走列表行内「更多操作」菜单（Base UI `Menu`，Portal 到 body）。早先手写的 absolute 菜单挂在 `static` 的 `<li>` 上会相对 `aside` 定位、落到侧栏底部之外并被 `overflow: hidden` + `clip-path: inset(0)` 裁掉，表现就是「点三个点没反应」。
-- 行内菜单除重命名、删除外还有「精选」：加进精选后该板从平铺列表移到侧栏顶部的「精选」分组（王冠图标 + 金色小标题），分组内可拖拽调整顺序；已精选的板菜单项变为「取消精选」。
+- 行操作全在**右键菜单**里（Base UI `ContextMenu`，Portal 到 body），行内不再有「三个点」按钮。菜单项：加入/取消精选、移动到分组（子菜单）、重命名、删除。触屏长按同样能唤出。
+- 侧栏按分组分段：内置「精选」+ 自定义分组（名称、图标、颜色自选）排在前面，最后是「无分组」；**段与段之间有一道分割线**。
+- 拖拽全部走 **`@dnd-kit`**（`PointerSensor` 留 6px 触发距离，点按仍是打开白板）：分组内拖拽排序、跨分组拖动（拖到别的分组或拖回无分组）。无分组按更新时间排序，不支持手动排序，所以无分组的行只可拖出、不可组内排序。
+- 侧栏顶部新增「管理分组」按钮，打开模态框：新建/编辑/删除自定义分组、拖拽手柄调整分组顺序。删除有白板的分组时，组内的板**散出来变成无分组**；内置「精选」不可改名、删除，只能参与排序。
 - 深色模式跟随站点 `colorMode`；窄屏侧栏默认收起，选中白板后自动收起。
 - 加载链路上的三个阶段（拉列表 / 读白板 / 下载 Excalidraw 整包）共用一个 `CanvasLoading` 组件，只换文案；它常驻 DOM、靠 `data-hidden` 交叉淡出，画布则在 `data-obscured` 解除后才淡入，全程无中间占位切换。
 - 地址栏同步用 `history.replaceState` 而非 `history.replace`：`/whiteboard` 与 `/whiteboard/*` 是两条独立路由，后者会让整页卸载重建（state 归零、列表重拉、画布重挂），正是「切换时闪一下」的根因。
@@ -89,13 +96,20 @@ GET /boards
       "title": "架构草图",
       "size": 18342,
       "updated_at": "2026-11-01T12:34:56Z",
-      "featured": true
+      "featured": true,
+      "group": "featured"
     }
+  ],
+  "groups": [
+    { "id": "featured", "name": "精选", "icon": "crown", "color": "#c9971a", "builtin": true },
+    { "id": "g_m8xk2p9a", "name": "工作", "icon": "briefcase", "color": "#3b82f6" }
   ]
 }
 ```
 
-- **精选在前**：`featured: true` 的板子按精选顺序排在列表最前面，其余按 `updated_at` **降序**（前端直接照序渲染，不再排序）。
+- **顺序即侧栏顺序**：有分组的板按 `groups` 的顺序、组内按成员顺序排在前面，其余（`group: ""`）按 `updated_at` **降序**垫底。前端直接照序渲染，不再排序。
+- `group` 是所属分组 id，空串表示不属于任何分组；`featured` 等价于 `group === "featured"`（保留给旧前端）。
+- `groups` 至少包含内置的「精选」（`builtin: true`）；它的名称/图标/颜色由服务端强制为默认值，客户端改不动。旧后端不返回 `groups`，前端退化为「只有精选」。
 - `title` 取自场景 JSON 顶层 `_title`；缺失时退回文件名去扩展名。
 - `size` 为字节数。`updated_at` 用 RFC3339（前端 `new Date()` 解析）。
 
@@ -275,7 +289,33 @@ POST /boards/pins
 
 - 顺序即精选分组内的展示顺序。不存在的板会被静默丢掉（响应里的 `paths` 已过滤），避免删板后留下空条目。
 - 非 `.excalidraw` 或越界路径 → `400`。
-- 精选记录落在 `data/private-boards/.pins.json`（点开头，不会被 `List` 当成白板），进程重启/换机器都保留；改名时记录跟着改，删除时自动清掉。
+- 这两个接口是**旧协议**，只为还在跑的旧前端保留；新前端一律走下一节的 `/boards/layout`。它们与布局共用同一份存储（见第三节）。
+
+### 8. 侧栏布局
+
+整表重写侧栏布局：分组（增删改 + 排序）与每块板的归属、组内顺序。
+
+```
+POST /boards/layout
+
+{
+  "groups": [
+    { "id": "featured", "name": "精选", "icon": "crown", "color": "#c9971a" },
+    { "id": "g_m8xk2p9a", "name": "工作", "icon": "briefcase", "color": "#3b82f6" }
+  ],
+  "members": [
+    { "path": "架构草图.excalidraw", "group": "featured" },
+    { "path": "零号白板.excalidraw", "group": "g_m8xk2p9a" }
+  ]
+}
+```
+
+响应 `200`：`{ "ok": true, "groups": [...], "members": [...] }`（落盘后的规范化结果，前端照此重排）。
+
+- **成员顺序即组内顺序**：`members` 里同一分组的出现顺序就是展示顺序；`group` 为空串（或分组不在 `groups` 里）的板**散成无分组**，这正是「删除有白板的分组」的语义。
+- 内置「精选」由服务端强制补上并固定名称/图标/颜色（入参里带了也只取位置），不能删除；自定义分组最多 50 个，名称 1–40 个字符，`id` 需匹配 `^[a-z0-9][a-z0-9_-]{0,31}$`，`icon` 匹配 `^[a-z0-9][a-z0-9-]{0,31}$`，`color` 是 `#rrggbb`。
+- 同一块板只保留第一次出现；不存在的板静默丢掉；非 `.excalidraw` 或越界路径 → `400`；分组 id 重复、名称为空 → `400`。
+- 整表覆盖，没有增量语义：前端每次都发全量布局，服务端一次原子写盘。
 
 ## 三、存储与安全约束
 
@@ -288,7 +328,7 @@ POST /boards/pins
 - 写入用「临时文件 + fsync + rename」的原子替换，避免并发/断电写坏文件（白板是纯覆盖写，没有 git 兜底）。临时文件名是 `.tmp-<随机>`，放在板目录里，写盘瞬间不会被 `List` 当成一块白板。
 - 所有写操作共用一把 `writeMu` 串行化（照抄 `privatedocs.Store` 的做法）。
 - `rev` 索引落在 `<root>/.revs.json`。原计划只用内存 map，实现时改成落盘：steward 自更新/重启会让内存归零，正在编辑的标签页下一次自动保存就撞假冲突，而「载入最新」会把未保存的改动丢掉——用一次重启换一次数据丢失不划算。索引损坏或缺失时退化为空（各板从 1 开始），最坏只是多一次冲突提示。改名只挪目录，不改 rev。
-- 精选列表落在 `<root>/.pins.json`，结构是 `{"paths":["板名.excalidraw", ...]}`。列表、改名、删除都读同一份内存缓存（懒加载一次），写的时候原子替换；删除板子顺带清掉对应条目，改名把旧路径换成新路径，所以不会有指向已经不存在的板的悬空记录（即便手工改坏了，`List` 与 `SetPins` 也会跳过不存在的板）。
+- 侧栏布局落在 `<root>/.groups.json`（点开头，不会被 `List` 当成白板），结构是 `{"groups":[{"id","name","icon","color","builtin"}],"members":[{"path","group"}]}`。`.pins.json`（`{"paths":[...]}`）退化成给旧客户端看的镜像，每次落盘顺手同步一份；只有 `.pins.json` 的老库在首次加载时自动迁进 `.groups.json`（精选路径 → 精选分组成员）。列表、改名、删除都读同一份内存缓存（懒加载一次），写的时候原子替换；删除板子顺带清掉对应条目，改名把旧路径换成新路径，所以不会有指向已经不存在的板的悬空记录（即便手工改坏了，`List` 与 `SetLayout` 也会跳过不存在的板）。
 - `GET /boards` 只需要每块板的 `_title`，为此把整份 `board.excalidraw` 读进内存再 `json.Unmarshal` 太浪费（实测 9 块板合计约 900 KB）。现在标题走缓存：按文件的 `size + mtime` 命中，没变就不再读盘。坏 JSON 不让整页挂掉：标题退回目录名，仍列出来让用户能打开修或删。
 - `agent.md`（给 `ssh cat` / grep 用的只读视图）改成**异步**生成：保存时只打脏标记，后台协程防抖 1200ms 后重算，不再让每次保存都多一次 fsync。新建与改名仍同步生成，保证「刚建完就 cat」能看到东西。
 
@@ -314,6 +354,7 @@ mux.HandleFunc("POST /boards/blob", r.privboards.HandleBlobPut)
 mux.HandleFunc("GET /boards/blob/{name}", r.privboards.HandleBlobGet)
 mux.HandleFunc("POST /boards/create", r.privboards.HandleCreate)
 mux.HandleFunc("POST /boards/rename", r.privboards.HandleRename)
+mux.HandleFunc("POST /boards/layout", r.privboards.HandleSetLayout)
 mux.HandleFunc("POST /boards/delete", r.privboards.HandleDelete)
 ```
 
@@ -396,6 +437,9 @@ server {
 | 精选 → 列表 | `200`；`featured: true` 且排在最前 |
 | 精选重复添加 / 取消精选 | 顺序不变 / 移出精选 |
 | 重写精选顺序 | `200`；列表按新顺序，不存在的板被丢掉 |
+| 保存布局（新建分组 + 归属） | `200`；列表按分组顺序，响应里的 `groups`/`members` 已规范化 |
+| 保存布局（删掉有白板的分组） | `200`；组内的板 `group` 变空，落到无分组 |
+| 保存布局（非法 id / 重名 / 越界路径） | `400` |
 | 改名 / 删除精选中的板 | 精选记录跟着改 / 自动清掉 |
 | 路径逃逸（`../../etc/passwd`） | `400` |
 | 非 `.excalidraw` 扩展名 | `400` |
@@ -409,11 +453,14 @@ server {
 2. 首次进入自动打开最近一块白板；左侧列表按更新时间倒序。
 3. 画几笔 → 1.2 秒后侧栏底部变「已保存 · 刚刚」；刷新页面内容还在。
 4. 新建 → 侧栏立即出现 → 画东西 → 保存成功。
-5. 行内「更多操作」→ 重命名 → 列表名称与地址栏路径**同时**变化；菜单要完整可见、可按 Esc 关闭。
+5. 右键某块白板 → 重命名 → 列表名称与地址栏路径**同时**变化；菜单要完整可见、可按 Esc 关闭。
 6. 删除 → 列表消失；删的若是当前板，回到空态。
 7. 开两个标签页改同一块板 → 后保存的那个显示「别处已修改」，点「载入最新」能拿到对方版本，点「覆盖保存」能强推自己的。
 8. 上传一张大截图（接近 10 MB）→ 保存成功。
 9. 深色模式下画布跟随；手机宽度下侧栏默认收起、画布占满。
+10. 「管理分组」→ 新建一个带颜色和图标的分组 → 保存 → 侧栏出现新分组；把白板拖进去 / 右键「移动到分组」→ 归属正确，刷新后仍在。
+11. 组内拖拽排序、跨分组拖动、拖回无分组 → 刷新后顺序与归属都保持。
+12. 删除一个有白板的分组 → 组内的板回到无分组，白板本身不受影响。
 
 ## 七、已知限制
 

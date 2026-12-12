@@ -200,40 +200,10 @@
   background: var(--ifm-menu-color-background-active);
 }
 
-/* 行内的「更多操作」按钮：贴右侧，不参与 menu__link 的排版 */
-.rowMenuBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  flex-shrink: 0;
-  margin-left: -2px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ifm-color-emphasis-600);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.1s ease;
-}
-
-.row:hover .rowMenuBtn,
-.rowMenuBtn[data-popup-open] {
-  opacity: 1;
-}
-
-.rowMenuBtn:hover,
-.rowMenuBtn[data-popup-open] {
-  color: var(--ifm-font-color-base);
-  background: var(--ifm-color-emphasis-200);
-}
-
-/* 触屏没有 hover，操作按钮常驻 */
-@media (pointer: coarse) {
-  .rowMenuBtn {
-    opacity: 1;
-  }
+/* 右键菜单的触发区：整行都是触发区，撑满 <li> 的宽度 */
+.rowTrigger {
+  display: block;
+  cursor: default;
 }
 
 .rowTitle {
@@ -244,26 +214,15 @@
   text-overflow: ellipsis;
 }
 
-/* 精选行的行首小皇冠：金色但压低饱和度，不抢标题 */
-.rowCrown {
-  margin-right: 0.3rem;
-  vertical-align: -1px;
-  color: #b8860b;
+/* ── 分组 ─────────────────────────────────────────── */
+
+.groupSection {
+  min-width: 0;
 }
 
-:global([data-theme='dark']) .rowCrown {
-  color: #e8c15a;
-}
-
-/* ── 精选分组 ─────────────────────────────────────── */
-
-/* 金色只在本文件的这两处出现：分组小标题、菜单里的「精选」。
-   浅色模式用偏暗的金棕保证白底对比度，深色模式换成亮金。 */
-.featuredGroup {
-  margin-bottom: 0.35rem;
-}
-
-.featuredHead {
+/* 分组小标题：颜色由分组自己的 color 决定（精选是金色）。
+   小字对对比度敏感：浅色模式压暗一点，深色模式提亮一点，自定义颜色也能读。 */
+.groupHead {
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -271,64 +230,72 @@
   font-size: 0.72rem;
   font-weight: var(--ifm-font-weight-bold);
   letter-spacing: 0.14em;
-  color: #a17a12;
+  color: color-mix(in srgb, var(--group-color, #c9971a) 82%, black);
 }
 
-:global([data-theme='dark']) .featuredHead {
-  color: #e8c15a;
+:global([data-theme='dark']) .groupHead {
+  color: color-mix(in srgb, var(--group-color, #c9971a) 78%, white);
 }
 
-.featuredHead svg {
+.groupHead svg {
   flex-shrink: 0;
 }
 
-/* 精选组和普通列表之间留一道呼吸，不然两段黏成一张长表 */
-.restList {
-  padding-top: 0.15rem;
+.groupName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* ── 精选组内拖拽排序 ─────────────────────────────── */
-
-.dragRow {
-  cursor: grab;
+.groupCount {
+  margin-left: auto;
+  font-weight: var(--ifm-font-weight-normal);
+  letter-spacing: 0;
+  opacity: 0.65;
 }
 
-.dragRow:active {
-  cursor: grabbing;
+/* 分组之间的分割线：分组小标题之上、无分组白板之上都有一道 */
+.groupDivider {
+  height: 1px;
+  margin: 0.45rem 0.75rem 0.2rem;
+  background: var(--ifm-toc-border-color);
 }
+
+/* ── 拖拽（@dnd-kit）─────────────────────────────── */
 
 .dragging {
-  opacity: 0.45;
+  opacity: 0.4;
 }
 
-/* 落点用一条金色细线表示：插到目标行的上方或下方 */
-.dropTarget {
-  position: relative;
+/* 拖拽进行中：空分组也撑出一点高度，否则没有落点 */
+.sectionDroppable {
+  min-height: 1.5rem;
 }
 
-.dropBefore::before,
-.dropAfter::after {
-  content: '';
-  position: absolute;
-  left: 0.4rem;
-  right: 0.4rem;
-  height: 2px;
-  border-radius: 2px;
-  background: #b8901f;
-  pointer-events: none;
+.sectionOver {
+  background: var(--ifm-color-emphasis-100);
+  border-radius: var(--ifm-global-radius, 0.4rem);
 }
 
-.dropBefore::before {
-  top: -1px;
+.emptyHint {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: var(--ifm-font-weight-normal);
+  color: var(--ifm-color-emphasis-600);
+  list-style: none;
 }
 
-.dropAfter::after {
-  bottom: -1px;
-}
-
-:global([data-theme='dark']) .dropBefore::before,
-:global([data-theme='dark']) .dropAfter::after {
-  background: #e8c15a;
+/* 跟手移动的拖拽镜像：比原行略亮、带阴影 */
+.dragGhost {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--ifm-global-radius, 0.4rem);
+  background: var(--ifm-background-surface-color);
+  box-shadow: var(--ifm-global-shadow-md);
+  cursor: grabbing;
 }
 
 .rowMeta {
@@ -415,6 +382,33 @@
 
 .menuItemDanger {
   color: var(--ifm-color-danger);
+}
+
+/* 当前已在的分组：不可点、压暗 */
+.menuItem[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.menuItem[data-disabled]:hover,
+.menuItem[data-disabled][data-highlighted] {
+  background: transparent;
+}
+
+/* 子菜单触发项：文字左、箭头右 */
+.menuItemSub {
+  justify-content: space-between;
+}
+
+.menuGroupIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.menuSeparator {
+  height: 1px;
+  margin: 0.2rem 0.3rem;
+  background: var(--ifm-color-emphasis-200);
 }
 
 /* 侧栏顶部右侧只放一行保存状态（标题改名已改走行内「更多操作」菜单）。
@@ -658,6 +652,227 @@
 .btnPrimary:hover:not(:disabled) {
   background: var(--ifm-color-primary-dark);
   border-color: var(--ifm-color-primary-dark);
+}
+
+/* ── 分组管理模态框 ───────────────────────────────── */
+
+/* 比命名对话框宽一档：分组行要放下图标、名称、数量和操作按钮 */
+.modalWide {
+  width: min(520px, calc(100vw - 2rem));
+  max-height: min(80vh, 640px);
+}
+
+.modalWide .modalBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.modalHint {
+  margin: 0 0 0.7rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.groupRow {
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
+  background: var(--ifm-background-color);
+}
+
+.groupRowDragging {
+  z-index: 1;
+  opacity: 0.6;
+  box-shadow: var(--ifm-global-shadow-md);
+}
+
+.groupRowMain {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+}
+
+.dragHandle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ifm-color-emphasis-500);
+  cursor: grab;
+  /* 触屏拖拽手柄不能被浏览器当成滚动 */
+  touch-action: none;
+}
+
+.dragHandle:hover {
+  background: var(--ifm-color-emphasis-100);
+  color: var(--ifm-font-color-base);
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+.groupRowIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.groupRowName {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupRowCount {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupBadge {
+  flex-shrink: 0;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: var(--ifm-color-emphasis-100);
+  color: var(--ifm-color-emphasis-700);
+}
+
+.groupRowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.iconBtnDanger:hover:not(:disabled) {
+  color: var(--ifm-color-danger);
+}
+
+.groupForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.6rem 0.7rem 0.7rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+
+/* 新建分组的面板独立成框（编辑时它已经嵌在分组行里了） */
+.groupFormStandalone {
+  margin-top: 0.5rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
+}
+
+.groupFormStandalone .groupForm {
+  border-top: none;
+}
+
+.pickerRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pickerLabel {
+  flex-shrink: 0;
+  width: 2.2rem;
+  font-size: 0.78rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.iconGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.iconChoice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.iconChoice:hover {
+  background: var(--ifm-color-emphasis-100);
+}
+
+.iconChoiceOn {
+  border-color: currentColor;
+  background: var(--ifm-color-emphasis-100);
+}
+
+.colorRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.colorChoice {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.colorChoiceOn {
+  border-color: var(--ifm-font-color-base);
+}
+
+.groupFormActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.addGroupBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+  font-size: 0.84rem;
+  color: var(--ifm-font-color-base);
+  background: transparent;
+  border: 1px dashed var(--ifm-color-emphasis-300);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.addGroupBtn:hover {
+  background: var(--ifm-color-emphasis-100);
 }
 
 /* ── 移动端 ───────────────────────────────────────── */

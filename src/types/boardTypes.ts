@@ -14,7 +14,31 @@ import type {Scene} from '../utils/boardPatch';
 
 // ── 后端数据 ─────────────────────────────────────────
 
-/** `GET /boards` 返回的一行。精选的排在最前（顺序即精选顺序），其余按 `updated_at` 降序。 */
+/** 侧栏分组。「精选」是内置分组（`builtin`），不可改名、删除。 */
+export type BoardGroup = {
+  /** 分组 id：内置精选固定为 `featured`，自定义分组由前端生成 */
+  id: string;
+  name: string;
+  /** 图标名，对应 `components/board/boardGroupIcons.tsx` 里的登记表 */
+  icon: string;
+  /** `#rrggbb` */
+  color: string;
+  builtin?: boolean;
+};
+
+/** 一块板属于哪个分组；`group` 为空串表示不属于任何分组。 */
+export type BoardMember = {
+  path: string;
+  group: string;
+};
+
+/** 侧栏布局：分组（含顺序）+ 成员（含组内顺序）。整表提交，见 `/boards/layout`。 */
+export type BoardLayout = {
+  groups: BoardGroup[];
+  members: BoardMember[];
+};
+
+/** `GET /boards` 返回的一行。顺序即侧栏顺序：有分组的按分组与组内顺序，其余按 `updated_at` 降序。 */
 export type BoardSummary = {
   /** 相对私有白板根目录的路径，形如 `2026-11-01-架构图.excalidraw` */
   path: string;
@@ -24,8 +48,10 @@ export type BoardSummary = {
   size: number;
   /** RFC3339，用于列表的「更新于」与排序 */
   updated_at: string;
-  /** 是否在「精选」分组里；老后端不返回该字段，按 false 处理 */
+  /** 是否在「精选」分组里（等价于 `group === 'featured'`）；老后端不返回该字段，按 false 处理 */
   featured?: boolean;
+  /** 所属分组 id；缺失或空串表示不属于任何分组。老后端不返回该字段。 */
+  group?: string;
 };
 
 /** `GET /boards/read` 返回体：场景 JSON 原文 + 标题 + 版本号。 */
@@ -84,6 +110,8 @@ export type CreateBoardArgs = {
 /** 侧栏白板列表 */
 export type BoardListProps = {
   boards: BoardSummary[] | null;
+  /** 分组（顺序即侧栏顺序），至少包含内置的「精选」 */
+  groups: BoardGroup[];
   activePath: string | null;
   loading: boolean;
   collapsed: boolean;
@@ -94,10 +122,11 @@ export type BoardListProps = {
   onFit: () => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
-  /** 加进 / 移出精选分组 */
-  onFeature: (board: BoardSummary, featured: boolean) => void;
-  /** 精选分组内拖拽排序：按新顺序整体提交 */
-  onReorderFeatured: (paths: string[]) => void;
+  /**
+   * 侧栏布局变了（拖拽排序、跨分组拖动、右键移动、分组增删改排序）。
+   * 整表提交，调用方负责乐观更新与落盘。
+   */
+  onLayoutChange: (layout: BoardLayout) => void;
   onToggleCollapse: () => void;
 };
 

@@ -4,15 +4,16 @@
  * 与私有文档/在线编辑共用同一个 session token（`docs-editor-token`），
  * 没有第二套解锁。请求打到 api.lopop.top，路径与 Go 一致：
  *
- *   GET    /docs-api/boards            列表
+ *   GET    /docs-api/boards            列表（白板 + 分组）
  *   GET    /docs-api/boards/read       读单个白板（?files=ref 不展开图片）
  *   POST   /docs-api/boards/blob       上传一张图片，返回 r2: 引用
  *   GET    /docs-api/boards/blob/<name> 按内容哈希取回图片字节
  *   POST   /docs-api/boards/save       保存（带 base_rev 做并发检测）
  *   POST   /docs-api/boards/create     新建（空场景）
  *   POST   /docs-api/boards/rename     改名 / 移动
- *   POST   /docs-api/boards/pin        加进 / 移出精选
- *   POST   /docs-api/boards/pins       整体重写精选顺序（拖拽排序）
+ *   POST   /docs-api/boards/pin        加进 / 移出精选（旧接口）
+ *   POST   /docs-api/boards/pins       整体重写精选顺序（旧接口）
+ *   POST   /docs-api/boards/layout     整表重写侧栏布局（分组 + 成员顺序）
  *   POST   /docs-api/boards/delete     删除
  *
  * 接口约定详见 docs/project-iteration/private-whiteboard-api.md。
@@ -23,6 +24,8 @@ import type {
   Scene,
 } from '../utils/boardPatch';
 import type {
+  BoardGroup,
+  BoardLayout,
   BoardPayload,
   BoardSummary,
   CallOptions,
@@ -30,6 +33,7 @@ import type {
   RenameBoardArgs,
 } from '../types/boardTypes';
 import {API_ORIGIN} from './apiOrigin';
+import {normalizeGroups} from './boardLayout';
 
 const API = `${API_ORIGIN}/docs-api/boards`;
 const TOKEN_KEY = 'docs-editor-token';
@@ -96,10 +100,13 @@ async function call(path: string, options: CallOptions = {}): Promise<any> {
   return data;
 }
 
-/** 白板列表（精选在前，其余按 updated_at 降序）。 */
-export async function fetchBoards(): Promise<BoardSummary[]> {
+/** 白板列表 + 分组。顺序即侧栏顺序：有分组的在前（按分组与组内顺序），其余按 `updated_at` 降序。 */
+export async function fetchBoards(): Promise<{
+  boards: BoardSummary[];
+  groups: BoardGroup[];
+}> {
   const data = await call('');
-  return data.boards || [];
+  return {boards: data.boards || [], groups: normalizeGroups(data.groups)};
 }
 
 /**
@@ -262,19 +269,13 @@ export function deleteBoard(path: string): Promise<{ok: boolean}> {
 }
 
 /**
- * 加进（`featured=true`，排在最前）或移出精选分组。
- * 返回更新后的精选顺序，前端据此直接重排列表。
+ * 整表重写侧栏布局：分组（增删改 + 排序）与每块板的归属、组内顺序。
+ * 被删掉的分组里的板自动散成「无分组」，不存在的板会被丢掉；返回值是落盘后的布局。
  */
-export async function setBoardFeatured(
-  path: string,
-  featured: boolean,
-): Promise<string[]> {
-  const data = await call('/pin', {method: 'POST', body: {path, featured}});
-  return data.paths || [];
-}
-
-/** 整体重写精选顺序（拖拽排序）。返回落盘后的顺序（不存在的板会被丢掉）。 */
-export async function saveFeaturedOrder(paths: string[]): Promise<string[]> {
-  const data = await call('/pins', {method: 'POST', body: {paths}});
-  return data.paths || [];
+export async function saveBoardLayout(layout: BoardLayout): Promise<BoardLayout> {
+  const data = await call('/layout', {
+    method: 'POST',
+    body: {groups: layout.groups, members: layout.members},
+  });
+  return {groups: normalizeGroups(data.groups), members: data.members || []};
 }

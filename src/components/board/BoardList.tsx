@@ -1,8 +1,35 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import clsx from 'clsx';
-import {Menu} from '@base-ui/react/menu';
-import type {BoardListProps, BoardSummary} from '../../types/boardTypes';
+import {ContextMenu} from '@base-ui/react/context-menu';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  closestCorners,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import type {CollisionDetection, DragEndEvent, DragStartEvent} from '@dnd-kit/core';
+import {restrictToVerticalAxis} from '@dnd-kit/modifiers';
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import {CSS} from '@dnd-kit/utilities';
+import type {
+  BoardGroup,
+  BoardListProps,
+  BoardSummary,
+} from '../../types/boardTypes';
+import {FEATURED_GROUP_ID, buildLayout, groupOf} from '../../utils/boardLayout';
 import {formatBytes} from '../../utils/boardScene';
+import GroupManagerModal from './GroupManagerModal';
+import {GroupIcon} from './boardGroupIcons';
 import styles from './styles.module.css';
 
 /** 「更新于」：今天显示时分，更早显示日期。 */
@@ -28,37 +55,6 @@ function IconPlus() {
   );
 }
 
-function IconDots() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="3.5" cy="8" r="1.3" />
-      <circle cx="8" cy="8" r="1.3" />
-      <circle cx="12.5" cy="8" r="1.3" />
-    </svg>
-  );
-}
-
-/** 皇冠：精选分组的小标题与「精选」菜单项共用。 */
-function IconCrown({className}: {className?: string}) {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      className={className}>
-      <path
-        d="M2 12 2.9 5.6 5.4 8 8 3.6 10.6 8 13.1 5.6 14 12Z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-      <path d="M2 12h12" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function IconFit() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -67,6 +63,33 @@ function IconFit() {
         stroke="currentColor"
         strokeWidth="1.4"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconChevron() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M6 4l4 4-4 4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconInbox() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2.5 9.5h3l1 2h3l1-2h3M2.5 9.5l1.6-6h7.8l1.6 6v3.5h-11z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -87,145 +110,303 @@ function IconArrow() {
   );
 }
 
-/**
- * 精选分组内拖拽：把 `from` 插到 `to` 的前面或后面，返回新的路径顺序。
- * 只调整精选组内相对顺序，普通列表不参与。
- */
-function reorderFeatured(
-  list: BoardSummary[],
-  from: string,
-  to: string,
-  after: boolean,
-): string[] {
-  const moving = list.find((b) => b.path === from);
-  if (!moving) return list.map((b) => b.path);
-  const rest = list.filter((b) => b.path !== from);
-  let index = rest.findIndex((b) => b.path === to);
-  if (index < 0) return list.map((b) => b.path);
-  if (after) index += 1;
-  const next = [...rest.slice(0, index), moving, ...rest.slice(index)];
-  return next.map((b) => b.path);
-}
+/** 分组容器在 dnd-kit 里的 id 前缀；后面跟分组 id（空串 = 无分组）。 */
+const SECTION_PREFIX = 'section:';
 
-type RowProps = {
-  board: BoardSummary;
-  active: boolean;
-  onSelect: () => void;
-  onRename: () => void;
-  onDelete: () => void;
-  onFeature: () => void;
-  /** 精选行才挂拖拽；普通行留空 */
-  draggable?: boolean;
-  dragging?: boolean;
-  dropEdge?: 'before' | 'after' | null;
-  onDragStart?: (e: React.DragEvent<HTMLLIElement>) => void;
-  onDragOver?: (e: React.DragEvent<HTMLLIElement>) => void;
-  onDragLeave?: (e: React.DragEvent<HTMLLIElement>) => void;
-  onDrop?: (e: React.DragEvent<HTMLLIElement>) => void;
-  onDragEnd?: (e: React.DragEvent<HTMLLIElement>) => void;
+type Section = {
+  /** 分组 id；空串表示「无分组」 */
+  id: string;
+  group: BoardGroup | null;
+  boards: BoardSummary[];
 };
 
-function BoardRow({
+/** 按分组把白板分桶，分组顺序即 sections 顺序，最后一段固定是「无分组」。 */
+function bucketize(boards: BoardSummary[], groups: BoardGroup[]): Section[] {
+  const buckets = new Map<string, BoardSummary[]>();
+  for (const g of groups) buckets.set(g.id, []);
+  const ungrouped: BoardSummary[] = [];
+  for (const b of boards) {
+    const bucket = buckets.get(groupOf(b));
+    if (bucket) bucket.push(b);
+    else ungrouped.push(b);
+  }
+  const sections: Section[] = groups.map((g) => ({
+    id: g.id,
+    group: g,
+    boards: buckets.get(g.id) || [],
+  }));
+  sections.push({id: '', group: null, boards: ungrouped});
+  return sections;
+}
+
+function sectionIdOf(sections: Section[], path: string): string | null {
+  for (const s of sections) {
+    if (s.boards.some((b) => b.path === path)) return s.id;
+  }
+  return null;
+}
+
+type RowHandlers = {
+  onSelect: (board: BoardSummary) => void;
+  onRename: (board: BoardSummary) => void;
+  onDelete: (board: BoardSummary) => void;
+  /** 移动到指定分组（空串 = 移出分组），插到该分组最前面 */
+  onMove: (board: BoardSummary, groupId: string) => void;
+};
+
+type RowShellProps = {
+  board: BoardSummary;
+  active: boolean;
+  groups: BoardGroup[];
+  handlers: RowHandlers;
+  setNodeRef: (node: HTMLElement | null) => void;
+  style?: React.CSSProperties;
+  listeners?: Record<string, unknown>;
+  dragging?: boolean;
+};
+
+/**
+ * 一行白板 + 右键菜单。
+ *
+ * 行内不再有「更多操作」按钮：所有操作都在右键菜单里（Base UI ContextMenu，
+ * Portal 到 body——早先手写的 absolute 菜单挂在 static 的 <li> 上会相对 aside
+ * 定位，落到侧栏底部之外再被 overflow / clip-path 裁掉）。
+ */
+function RowShell({
   board,
   active,
-  onSelect,
-  onRename,
-  onDelete,
-  onFeature,
-  draggable,
+  groups,
+  handlers,
+  setNodeRef,
+  style,
+  listeners,
   dragging,
-  dropEdge,
-  onDragStart,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  onDragEnd,
-}: RowProps) {
+}: RowShellProps): React.ReactNode {
+  const groupId = groupOf(board);
+  const inFeatured = groupId === FEATURED_GROUP_ID;
+
   return (
     <li
-      className={clsx(
-        'menu__list-item',
-        draggable && styles.dragRow,
-        dragging && styles.dragging,
-        dropEdge && styles.dropTarget,
-        dropEdge === 'before' && styles.dropBefore,
-        dropEdge === 'after' && styles.dropAfter,
-      )}
-      draggable={draggable || undefined}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}>
-      <div className={clsx(styles.row, active && styles.rowActive)}>
-        {/* 用 Infima 的 menu__link 类名，hover / active / 缩进直接继承文档站样式 */}
-        <button
-          type="button"
-          className={clsx('menu__link', active && 'menu__link--active')}
-          onClick={onSelect}
-          title={board.path}
-          aria-current={active ? 'page' : undefined}>
-          <span className={styles.rowTitle}>
-            {board.featured ? (
-              <IconCrown className={styles.rowCrown} />
-            ) : null}
-            {board.title}
-          </span>
-          <span className={styles.rowMeta}>
-            {formatTime(board.updated_at)}
-            {board.size > 1024 * 1024 ? ` · ${formatBytes(board.size)}` : ''}
-          </span>
-        </button>
+      ref={setNodeRef}
+      style={style}
+      className={clsx('menu__list-item', dragging && styles.dragging)}
+      {...listeners}>
+      <ContextMenu.Root>
+        <ContextMenu.Trigger className={styles.rowTrigger}>
+          <div className={clsx(styles.row, active && styles.rowActive)}>
+            {/* 用 Infima 的 menu__link 类名，hover / active / 缩进直接继承文档站样式 */}
+            <button
+              type="button"
+              className={clsx('menu__link', active && 'menu__link--active')}
+              onClick={() => handlers.onSelect(board)}
+              title={board.path}
+              aria-current={active ? 'page' : undefined}>
+              <span className={styles.rowTitle}>{board.title}</span>
+              <span className={styles.rowMeta}>
+                {formatTime(board.updated_at)}
+                {board.size > 1024 * 1024 ? ` · ${formatBytes(board.size)}` : ''}
+              </span>
+            </button>
+          </div>
+        </ContextMenu.Trigger>
 
-        {/* 行内操作菜单走 Base UI Menu（Portal + Positioner）：
-            早先手写的 absolute 菜单挂在 static 的 <li> 上，会相对 aside 定位，
-            直接落到侧栏底部之外，再被侧栏的 overflow/clip-path 裁掉——
-            点了「完全没反应」就是这个原因。Portal 到 body 后不再受裁切影响。 */}
-        <Menu.Root>
-          <Menu.Trigger className={styles.rowMenuBtn} aria-label="更多操作">
-            <IconDots />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner
-              className={styles.menuPositioner}
-              sideOffset={4}
-              align="end">
-              <Menu.Popup className={styles.menu}>
-                <Menu.Item
+        <ContextMenu.Portal>
+          <ContextMenu.Positioner className={styles.menuPositioner}>
+            <ContextMenu.Popup className={styles.menu}>
+              <ContextMenu.Item
+                className={clsx(
+                  styles.menuItem,
+                  styles.menuItemRow,
+                  !inFeatured && styles.menuItemFeatured,
+                )}
+                onClick={() => handlers.onMove(board, inFeatured ? '' : FEATURED_GROUP_ID)}>
+                {!inFeatured ? <GroupIcon icon="crown" /> : null}
+                {inFeatured ? '取消精选' : '加入精选'}
+              </ContextMenu.Item>
+
+              <ContextMenu.SubmenuRoot>
+                <ContextMenu.SubmenuTrigger
                   className={clsx(
                     styles.menuItem,
                     styles.menuItemRow,
-                    !board.featured && styles.menuItemFeatured,
-                  )}
-                  onClick={onFeature}>
-                  {!board.featured ? <IconCrown /> : null}
-                  {board.featured ? '取消精选' : '精选'}
-                </Menu.Item>
-                <Menu.Item className={styles.menuItem} onClick={onRename}>
-                  重命名
-                </Menu.Item>
-                <Menu.Item
-                  className={clsx(styles.menuItem, styles.menuItemDanger)}
-                  onClick={onDelete}>
-                  删除
-                </Menu.Item>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
-      </div>
+                    styles.menuItemSub,
+                  )}>
+                  移动到分组
+                  <IconChevron />
+                </ContextMenu.SubmenuTrigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Positioner
+                    className={styles.menuPositioner}
+                    sideOffset={4}>
+                    <ContextMenu.Popup className={styles.menu}>
+                      {groups.map((g) => (
+                        <ContextMenu.Item
+                          key={g.id}
+                          className={clsx(styles.menuItem, styles.menuItemRow)}
+                          disabled={g.id === groupId}
+                          onClick={() => handlers.onMove(board, g.id)}>
+                          <span
+                            className={styles.menuGroupIcon}
+                            style={{color: g.color}}>
+                            <GroupIcon icon={g.icon} />
+                          </span>
+                          {g.name}
+                        </ContextMenu.Item>
+                      ))}
+                      <ContextMenu.Separator className={styles.menuSeparator} />
+                      <ContextMenu.Item
+                        className={clsx(styles.menuItem, styles.menuItemRow)}
+                        disabled={!groupId}
+                        onClick={() => handlers.onMove(board, '')}>
+                        <span className={styles.menuGroupIcon}>
+                          <IconInbox />
+                        </span>
+                        无分组
+                      </ContextMenu.Item>
+                    </ContextMenu.Popup>
+                  </ContextMenu.Positioner>
+                </ContextMenu.Portal>
+              </ContextMenu.SubmenuRoot>
+
+              <ContextMenu.Separator className={styles.menuSeparator} />
+
+              <ContextMenu.Item
+                className={styles.menuItem}
+                onClick={() => handlers.onRename(board)}>
+                重命名
+              </ContextMenu.Item>
+              <ContextMenu.Item
+                className={clsx(styles.menuItem, styles.menuItemDanger)}
+                onClick={() => handlers.onDelete(board)}>
+                删除
+              </ContextMenu.Item>
+            </ContextMenu.Popup>
+          </ContextMenu.Positioner>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
     </li>
+  );
+}
+
+/** 分组内的行：可排序（组内拖拽 + 跨分组拖出）。 */
+function SortableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'>) {
+  const {listeners, setNodeRef, transform, transition, isDragging} = useSortable({
+    id: props.board.path,
+  });
+  // 刻意不挂 useSortable 的 attributes（role="button" + tabIndex）：
+  // 行内已经有真正的按钮，套上去会变成「按钮里的按钮」。
+  // 只挂指针监听，键盘用户走右键菜单的「移动到分组」。
+  return (
+    <RowShell
+      {...props}
+      setNodeRef={setNodeRef}
+      style={{transform: CSS.Transform.toString(transform), transition}}
+      listeners={listeners as Record<string, unknown> | undefined}
+      dragging={isDragging}
+    />
+  );
+}
+
+/** 无分组的行：只能拖出去（无分组按更新时间排序，不支持手动排序）。 */
+function DraggableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'>) {
+  const {listeners, setNodeRef, isDragging} = useDraggable({id: props.board.path});
+  return (
+    <RowShell
+      {...props}
+      setNodeRef={setNodeRef}
+      listeners={listeners as Record<string, unknown> | undefined}
+      dragging={isDragging}
+    />
+  );
+}
+
+type SectionProps = {
+  section: Section;
+  activePath: string | null;
+  groups: BoardGroup[];
+  handlers: RowHandlers;
+  ready: boolean;
+  /** 有拖拽进行中：空分组露出落点提示，并撑出可放置的高度 */
+  dragging: boolean;
+  showDivider: boolean;
+};
+
+function BoardSection({
+  section,
+  activePath,
+  groups,
+  handlers,
+  ready,
+  dragging,
+  showDivider,
+}: SectionProps): React.ReactNode {
+  const {setNodeRef, isOver} = useDroppable({id: `${SECTION_PREFIX}${section.id}`});
+  const rows = section.boards.map((board) => {
+    const rowProps = {
+      board,
+      active: board.path === activePath,
+      groups,
+      handlers,
+    };
+    return section.id ? (
+      <SortableBoardRow key={board.path} {...rowProps} />
+    ) : (
+      <DraggableBoardRow key={board.path} {...rowProps} />
+    );
+  });
+
+  const list = (
+    <ul
+      ref={setNodeRef}
+      className={clsx(
+        'menu__list',
+        ready && styles.sidebarList,
+        dragging && styles.sectionDroppable,
+        isOver && styles.sectionOver,
+      )}
+      aria-label={section.group ? section.group.name : '未分组'}>
+      {rows}
+      {section.boards.length === 0 && dragging ? (
+        <li className={styles.emptyHint}>
+          {section.group ? '拖到这里' : '拖到这里移出分组'}
+        </li>
+      ) : null}
+    </ul>
+  );
+
+  return (
+    <section className={styles.groupSection}>
+      {showDivider ? <div className={styles.groupDivider} role="separator" /> : null}
+      {section.group ? (
+        <div
+          className={styles.groupHead}
+          style={{'--group-color': section.group.color} as React.CSSProperties}>
+          <GroupIcon icon={section.group.icon} />
+          <span className={styles.groupName}>{section.group.name}</span>
+          <span className={styles.groupCount}>{section.boards.length}</span>
+        </div>
+      ) : null}
+      {section.id ? (
+        <SortableContext
+          items={section.boards.map((b) => b.path)}
+          strategy={verticalListSortingStrategy}>
+          {list}
+        </SortableContext>
+      ) : (
+        list
+      )}
+    </section>
   );
 }
 
 /**
  * 白板侧栏：与在线编辑的文件树同款视觉（Infima menu 观感 + 可收起）。
- * 平铺列表而非目录树——白板一开始就不做分类，路径只有一层。
- * 被精选的板子从平铺列表里拎出来，单独放「精选」分组（王冠 + 金色小标题），
- * 组内支持拖拽调整顺序。
+ * 白板按分组分段展示（内置「精选」+ 自定义分组，最后是无分组），段与段之间有分割线；
+ * 分组内可拖拽排序、跨分组拖动，行的操作全在右键菜单里。
  */
 export default function BoardList({
   boards,
+  groups,
   activePath,
   loading,
   collapsed,
@@ -235,8 +416,7 @@ export default function BoardList({
   onFit,
   onRename,
   onDelete,
-  onFeature,
-  onReorderFeatured,
+  onLayoutChange,
   onToggleCollapse,
 }: BoardListProps): React.ReactNode {
   const [keyword, setKeyword] = useState('');
@@ -246,12 +426,11 @@ export default function BoardList({
     if (!loading && boards) setReadyOnce(true);
   }, [loading, boards]);
 
-  /** 正在拖的精选行，以及落点（`after` 表示插到目标后面）。 */
-  const [drag, setDrag] = useState<{
-    path: string;
-    over: string | null;
-    after: boolean;
-  } | null>(null);
+  const [managerOpen, setManagerOpen] = useState(false);
+  /** 正在拖的那块板（给 DragOverlay 用） */
+  const [dragPath, setDragPath] = useState<string | null>(null);
+
+  const searching = keyword.trim().length > 0;
 
   const shown = useMemo(() => {
     const list = boards || [];
@@ -263,74 +442,137 @@ export default function BoardList({
     );
   }, [boards, keyword]);
 
-  // 服务端已经把精选排在最前，这里只按标记分组，顺序原样保留
-  const featured = useMemo(
-    () => shown.filter((b) => b.featured === true),
-    [shown],
+  /** 完整列表的分组视图：所有布局改动都基于它，搜索不会丢成员 */
+  const allSections = useMemo(() => bucketize(boards || [], groups), [boards, groups]);
+  const sections = useMemo(
+    () => (searching ? bucketize(shown, groups) : allSections),
+    [searching, shown, groups, allSections],
   );
-  const rest = useMemo(() => shown.filter((b) => b.featured !== true), [shown]);
+  // 搜索时只显示有命中白板的分组
+  const visibleSections = useMemo(
+    () => (searching ? sections.filter((s) => s.boards.length > 0) : sections),
+    [searching, sections],
+  );
 
-  const startDrag = (board: BoardSummary) => (e: React.DragEvent<HTMLLIElement>) => {
-    e.dataTransfer.effectAllowed = 'move';
-    // 有的浏览器不带 data 就不给拖，占位一个 path
-    e.dataTransfer.setData('text/plain', board.path);
-    setDrag({path: board.path, over: null, after: false});
+  const counts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const s of allSections) out[s.id] = s.boards.length;
+    return out;
+  }, [allSections]);
+
+  const draggingBoard = useMemo(
+    () => (dragPath ? (boards || []).find((b) => b.path === dragPath) || null : null),
+    [boards, dragPath],
+  );
+
+  const sensors = useSensors(
+    // 留 6px 触发距离：点一下还是「打开白板」，拖动才算排序
+    useSensor(PointerSensor, {activationConstraint: {distance: 6}}),
+  );
+
+  /**
+   * 落点判定：指针压着的行优先于分组容器，否则空分组（只有容器可落）会被忽略；
+   * 指针不在任何可放置元素上时退回 closestCorners。
+   */
+  const collisionDetection: CollisionDetection = useCallback((args) => {
+    const within = pointerWithin(args);
+    const rows = within.filter((c) => !String(c.id).startsWith(SECTION_PREFIX));
+    if (rows.length > 0) return rows;
+    if (within.length > 0) return within;
+    return closestCorners(args);
+  }, []);
+
+  const commit = useCallback(
+    (nextSections: Section[]) => {
+      onLayoutChange(buildLayout(groups, nextSections.flatMap((s) => s.boards)));
+    },
+    [groups, onLayoutChange],
+  );
+
+  /** 右键菜单「移动到分组」：插到目标分组最前面（无分组则只是移出分组）。 */
+  const moveBoard = useCallback(
+    (board: BoardSummary, groupId: string) => {
+      const next = allSections.map((s) => ({
+        ...s,
+        boards: s.boards.filter((b) => b.path !== board.path),
+      }));
+      const target = next.find((s) => s.id === groupId);
+      if (!target) return;
+      target.boards.unshift({
+        ...board,
+        group: groupId,
+        featured: groupId === FEATURED_GROUP_ID,
+      });
+      commit(next);
+    },
+    [allSections, commit],
+  );
+
+  const handlers: RowHandlers = useMemo(
+    () => ({
+      onSelect: (board) => onSelect(board.path),
+      onRename,
+      onDelete,
+      onMove: moveBoard,
+    }),
+    [onSelect, onRename, onDelete, moveBoard],
+  );
+
+  const handleDragStart = ({active}: DragStartEvent) => {
+    setDragPath(String(active.id));
   };
 
-  const overRow = (board: BoardSummary) => (e: React.DragEvent<HTMLLIElement>) => {
-    if (!drag || drag.path === board.path) return;
-    // 不 preventDefault 就不会触发 drop
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    const rect = e.currentTarget.getBoundingClientRect();
-    const after = e.clientY > rect.top + rect.height / 2;
-    if (drag.over !== board.path || drag.after !== after) {
-      setDrag({...drag, over: board.path, after});
+  const handleDragEnd = ({active, over}: DragEndEvent) => {
+    setDragPath(null);
+    if (!over) return;
+    const activePath = String(active.id);
+    const overId = String(over.id);
+    const overIsSection = overId.startsWith(SECTION_PREFIX);
+    const fromId = sectionIdOf(allSections, activePath);
+    const toId = overIsSection
+      ? overId.slice(SECTION_PREFIX.length)
+      : sectionIdOf(allSections, overId);
+    if (fromId === null || toId === null) return;
+
+    if (fromId === toId) {
+      // 无分组按更新时间排序，落回自己的容器也等于没动
+      if (toId === '' || overIsSection) return;
+      const section = allSections.find((s) => s.id === fromId);
+      if (!section) return;
+      const fromIndex = section.boards.findIndex((b) => b.path === activePath);
+      const toIndex = section.boards.findIndex((b) => b.path === overId);
+      if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+      commit(
+        allSections.map((s) =>
+          s.id === fromId
+            ? {...s, boards: arrayMove(s.boards, fromIndex, toIndex)}
+            : s,
+        ),
+      );
+      return;
     }
+
+    // 跨分组：落到目标行之前；落在分组容器上则追加到末尾
+    const moving = allSections
+      .flatMap((s) => s.boards)
+      .find((b) => b.path === activePath);
+    if (!moving) return;
+    const next = allSections.map((s) => ({
+      ...s,
+      boards: s.boards.filter((b) => b.path !== activePath),
+    }));
+    const target = next.find((s) => s.id === toId);
+    if (!target) return;
+    const overIndex = overIsSection
+      ? -1
+      : target.boards.findIndex((b) => b.path === overId);
+    target.boards.splice(overIndex < 0 ? target.boards.length : overIndex, 0, {
+      ...moving,
+      group: toId,
+      featured: toId === FEATURED_GROUP_ID,
+    });
+    commit(next);
   };
-
-  const leaveRow = (board: BoardSummary) => () => {
-    if (drag?.over !== board.path) return;
-    setDrag({...drag, over: null});
-  };
-
-  const dropRow = (board: BoardSummary) => (e: React.DragEvent<HTMLLIElement>) => {
-    e.preventDefault();
-    if (!drag) return;
-    const {path, after} = drag;
-    setDrag(null);
-    if (path === board.path) return;
-    const order = reorderFeatured(featured, path, board.path, after);
-    onReorderFeatured(order);
-  };
-
-  const endDrag = () => setDrag(null);
-
-  const featuredRow = (board: BoardSummary) => (
-    <BoardRow
-      key={board.path}
-      board={board}
-      active={board.path === activePath}
-      onSelect={() => onSelect(board.path)}
-      onRename={() => onRename(board)}
-      onDelete={() => onDelete(board)}
-      onFeature={() => onFeature(board, !board.featured)}
-      draggable
-      dragging={drag?.path === board.path}
-      dropEdge={
-        drag && drag.over === board.path && drag.path !== board.path
-          ? drag.after
-            ? 'after'
-            : 'before'
-          : null
-      }
-      onDragStart={startDrag(board)}
-      onDragOver={overRow(board)}
-      onDragLeave={leaveRow(board)}
-      onDrop={dropRow(board)}
-      onDragEnd={endDrag}
-    />
-  );
 
   return (
     <aside className={clsx(styles.sidebar, collapsed && styles.sidebarCollapsed)}>
@@ -341,6 +583,14 @@ export default function BoardList({
             <div className={styles.sidebarStatus}>{headerStatus}</div>
           ) : null}
           <div className={styles.sidebarActions}>
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={() => setManagerOpen(true)}
+              title="管理分组"
+              aria-label="管理分组">
+              <GroupIcon icon="folder" size={16} />
+            </button>
             <button
               type="button"
               className={styles.iconBtn}
@@ -386,41 +636,36 @@ export default function BoardList({
                 : '还没有白板。点右上角 + 新建一块。'}
             </p>
           ) : (
-            <>
-              {featured.length > 0 ? (
-                <div className={styles.featuredGroup}>
-                  <div className={styles.featuredHead}>
-                    <IconCrown />
-                    <span>精选</span>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={collisionDetection}
+              modifiers={[restrictToVerticalAxis]}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+              onDragCancel={() => setDragPath(null)}>
+              {visibleSections.map((section, index) => (
+                <BoardSection
+                  key={section.id || '__ungrouped__'}
+                  section={section}
+                  activePath={activePath}
+                  groups={groups}
+                  handlers={handlers}
+                  ready={readyOnce}
+                  dragging={dragPath !== null}
+                  showDivider={index > 0}
+                />
+              ))}
+              <DragOverlay>
+                {draggingBoard ? (
+                  <div className={styles.dragGhost}>
+                    <span className={styles.rowTitle}>{draggingBoard.title}</span>
+                    <span className={styles.rowMeta}>
+                      {formatTime(draggingBoard.updated_at)}
+                    </span>
                   </div>
-                  <ul
-                    className={clsx('menu__list', readyOnce && styles.sidebarList)}
-                    aria-label="精选">
-                    {featured.map(featuredRow)}
-                  </ul>
-                </div>
-              ) : null}
-              {rest.length > 0 ? (
-                <ul
-                  className={clsx(
-                    'menu__list',
-                    readyOnce && styles.sidebarList,
-                    featured.length > 0 && styles.restList,
-                  )}>
-                  {rest.map((b) => (
-                    <BoardRow
-                      key={b.path}
-                      board={b}
-                      active={b.path === activePath}
-                      onSelect={() => onSelect(b.path)}
-                      onRename={() => onRename(b)}
-                      onDelete={() => onDelete(b)}
-                      onFeature={() => onFeature(b, !b.featured)}
-                    />
-                  ))}
-                </ul>
-              ) : null}
-            </>
+                ) : null}
+              </DragOverlay>
+            </DndContext>
           )}
         </div>
 
@@ -447,6 +692,18 @@ export default function BoardList({
           <IconArrow />
         </button>
       )}
+
+      <GroupManagerModal
+        open={managerOpen}
+        groups={groups}
+        counts={counts}
+        onCancel={() => setManagerOpen(false)}
+        onSave={(next) => {
+          setManagerOpen(false);
+          // 只换分组表：被删掉的分组里的板由后端散成「无分组」
+          onLayoutChange(buildLayout(next, boards || []));
+        }}
+      />
     </aside>
   );
 }
