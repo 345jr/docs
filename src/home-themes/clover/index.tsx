@@ -1,12 +1,11 @@
-import React from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import clsx from 'clsx';
+import Link from '@docusaurus/Link';
 
 import heroBg from '../../../static/img/home/hero-meadow-20261013-111741-0.jpg';
-import heroWordmark from '../../../static/img/home/hero-wordmark.png';
-import mascotLucky from '../../../static/img/home/mascot-lucky-20261013-114830-0.jpg';
-import postcardClover from '../../../static/img/home/postcard-clover-20261014-110822-0.jpg';
-import postcardCoin from '../../../static/img/home/postcard-coin-20261014-111104-0.jpg';
-import postcardCollage from '../../../static/img/home/postcard-collage-20261014-111132-0.jpg';
+import slideSow from '../../../static/img/home/slide-sow.jpg';
+import slideGrow from '../../../static/img/home/slide-grow.jpg';
+import slideStyle from '../../../static/img/home/slide-style.jpg';
 
 import styles from './styles.module.css';
 
@@ -38,6 +37,21 @@ function Sparkle({className}: {className?: string}): React.ReactNode {
       <path
         d="M12 1.5 L14.2 9.8 L22.5 12 L14.2 14.2 L12 22.5 L9.8 14.2 L1.5 12 L9.8 9.8 Z"
         fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function Chevron({className}: {className?: string}): React.ReactNode {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path
+        d="M15 5 L8 12 L15 19"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -99,52 +113,156 @@ const SPARKLES: {left: string; top: string; size: number; delay: string; tone?: 
   {left: '95%', top: '80%', size: 12, delay: '0.6s'},
 ];
 
-const POSTCARDS = [
+type Slide = {
+  img: string;
+  alt: string;
+  title: string;
+  text: string;
+};
+
+const SLIDES: Slide[] = [
   {
-    img: postcardClover,
-    alt: '水彩画：一株挂着露珠的四叶草从泥土中生长出来，旁边散落一颗种子',
-    variant: 'pcClover',
-    stamp: 'clover',
-    caption: '写作即播种',
+    img: slideSow,
+    alt: '水彩画：四叶草从泥土中生长出来，旁边散落一颗种子和一支铅笔',
+    title: '写作即播种',
+    text: '把想到的东西写下来，种子就已经埋进土里。',
   },
   {
-    img: postcardCoin,
-    alt: '复古铜版雕刻画：一摞金币像小塔一样堆叠，顶端长出绿色嫩芽',
-    variant: 'pcCoin',
-    stamp: 'sparkle',
-    caption: '知识在生长',
+    img: slideGrow,
+    alt: '水彩画：金币堆成的小塔顶端长出嫩芽，旁边摊开一本书和一枚放大镜',
+    title: '知识在生长',
+    text: '一篇篇笔记叠起来，慢慢长成能反复查阅的森林。',
   },
   {
-    img: postcardCollage,
-    alt: '剪纸拼贴画：粉金色马蹄铁、黄色幸运星、彩虹与白云自由拼贴',
-    variant: 'pcCollage',
-    stamp: 'clover',
-    caption: '风格由你定',
+    img: slideStyle,
+    alt: '水彩画：抱着笔记本的绿色幸运小龙，周围漂浮着马蹄铁、幸运星与彩虹',
+    title: '风格由你定',
+    text: '字体、主题与版式，都按自己的阅读习惯来。',
   },
 ];
 
-function MascotPostcard(): React.ReactNode {
+const AUTOPLAY_MS = 5200;
+
+function Carousel(): React.ReactNode {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  const go = useCallback((next: number) => {
+    const total = SLIDES.length;
+    setIndex(((next % total) + total) % total);
+  }, []);
+
+  useEffect(() => {
+    if (paused) {
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setIndex((i) => (i + 1) % SLIDES.length);
+    }, AUTOPLAY_MS);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'ArrowLeft') {
+      go(index - 1);
+    } else if (e.key === 'ArrowRight') {
+      go(index + 1);
+    }
+  };
+
+  const onTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+
+  const onTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    if (touchStartX.current === null) {
+      return;
+    }
+    const delta = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) < 48) {
+      return;
+    }
+    go(delta < 0 ? index + 1 : index - 1);
+  };
+
+  const active = SLIDES[index];
+
   return (
-    <figure className={styles.postcard}>
-      <span className={styles.stamp} aria-hidden="true">
-        <Clover className={styles.stampClover} />
-      </span>
-      <span className={styles.postmark} aria-hidden="true">
-        <span className={styles.postmarkText}>
-          LUCKY
-          <br />
-          POST
-        </span>
-      </span>
-      <img
-        src={mascotLucky}
-        alt="顶着幸运四叶草的小恐龙，周围漂浮着星星、彩虹与马蹄铁"
-        className={styles.postcardImg}
-      />
-      <figcaption className={styles.postcardCaption}>
-        幸运小龙 · 守护你的每一页笔记
-      </figcaption>
-    </figure>
+    <section
+      className={clsx(styles.showcase, styles.fadeUp)}
+      style={{animationDelay: '0.12s'}}
+      aria-roledescription="carousel"
+      aria-label="站点特色"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}>
+      <div className={styles.frame}>
+        <div className={styles.viewport}>
+          <div
+            className={styles.track}
+            style={{transform: `translate3d(-${index * 100}%, 0, 0)`}}>
+            {SLIDES.map((slide, i) => (
+              <img
+                key={slide.title}
+                src={slide.img}
+                alt={slide.alt}
+                className={styles.slideImg}
+                aria-hidden={i !== index}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                draggable={false}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className={clsx(styles.arrow, styles.arrowPrev)}
+            onClick={() => go(index - 1)}
+            aria-label="上一张">
+            <Chevron className={styles.arrowIcon} />
+          </button>
+          <button
+            type="button"
+            className={clsx(styles.arrow, styles.arrowNext)}
+            onClick={() => go(index + 1)}
+            aria-label="下一张">
+            <Chevron className={styles.arrowIcon} />
+          </button>
+        </div>
+
+        <div className={styles.captionBar}>
+          <div key={active.title} className={styles.caption}>
+            <span className={styles.captionIndex}>
+              {String(index + 1).padStart(2, '0')} / {String(SLIDES.length).padStart(2, '0')}
+            </span>
+            <strong className={styles.captionTitle}>{active.title}</strong>
+            <span className={styles.captionText}>{active.text}</span>
+          </div>
+          <div className={styles.dots} role="tablist" aria-label="切换图片">
+            {SLIDES.map((slide, i) => (
+              <button
+                key={slide.title}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={slide.title}
+                className={clsx(styles.dot, i === index && styles.dotActive)}
+                onClick={() => go(i)}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -176,39 +294,26 @@ export default function CloverHome(): React.ReactNode {
         </span>
       ))}
 
-      <div className={styles.wordmarkWrap}>
-        <img
-          src={heroWordmark}
-          alt="Lopop Docs 幸运四叶草 · 个人知识库"
-          className={clsx(styles.wordmark, styles.fadeUp)}
-          style={{animationDelay: '0.05s'}}
-        />
-      </div>
-
       <div className={styles.stage}>
-        <section className={styles.intro}>
-          <div className={clsx(styles.fan, styles.fadeUp)} style={{animationDelay: '0.2s'}}>
-            {POSTCARDS.map((p) => (
-              <figure
-                key={p.caption}
-                className={clsx(styles.miniPostcard, styles[p.variant])}>
-                <span className={styles.miniStamp} aria-hidden="true">
-                  {p.stamp === 'clover' ? (
-                    <Clover className={styles.miniStampIcon} />
-                  ) : (
-                    <Sparkle className={styles.miniStampIcon} />
-                  )}
-                </span>
-                <img src={p.img} alt={p.alt} className={styles.miniImg} loading="lazy" />
-                <figcaption className={styles.miniCaption}>{p.caption}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
+        <Carousel />
 
-        <section className={clsx(styles.mascotPane, styles.fadeUp)} style={{animationDelay: '0.3s'}}>
-          <MascotPostcard />
-        </section>
+        <aside className={clsx(styles.copy, styles.fadeUp)} style={{animationDelay: '0.24s'}}>
+          <p className={styles.eyebrow}>
+            <Clover className={styles.eyebrowIcon} />
+            Lopop Docs
+          </p>
+          <h1 className={styles.headline}>让知识像四叶草一样生长</h1>
+          <p className={styles.lead}>
+            这里是 Lopop 的个人知识库：读到、想到、做过的东西都写下来，沉淀成能反复查阅的笔记，也随时在线编辑、画白板。
+          </p>
+          <Link className={styles.cta} to="/docs/writing/create-a-document">
+            开始阅读
+          </Link>
+          <div className={styles.links}>
+            <Link to="/editor">在线编辑</Link>
+            <Link to="/whiteboard">私有白板</Link>
+          </div>
+        </aside>
       </div>
 
       <svg
