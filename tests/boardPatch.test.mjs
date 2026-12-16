@@ -7,8 +7,10 @@ import {
   changeSignature,
   createBaseline,
   isIndexSorted,
+  mergeRemote,
   parseScene,
   patchIsWorthwhile,
+  sameBaseline,
   stableStringify,
 } from '../src/utils/boardPatch.ts';
 
@@ -226,4 +228,123 @@ test('整份重排（导入/粘贴）时退回整份保存', () => {
   assert.ok(patch);
   const fullBytes = new TextEncoder().encode(JSON.stringify(scene(replaced))).length;
   assert.equal(patchIsWorthwhile(patch, fullBytes), false);
+});
+
+test('合并：本地没改动时直接采用远端', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const remote = scene([el('a', 'a1', 1, 11), el('b', 'a2', 9, 99), el('c', 'a3', 3, 33)]);
+
+  const merged = mergeRemote(remote, baseline, base);
+  assert.equal(merged.localChanged, false);
+  assert.deepEqual(merged.conflicts, []);
+  assert.equal(merged.scene, remote);
+});
+
+test('合并：各改各的元素，互不干扰', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const local = scene([
+    el('a', 'a1', 5, 55, {x: 40}),
+    el('b', 'a2', 2, 22),
+    el('c', 'a3', 3, 33),
+  ]);
+  const remote = scene([el('a', 'a1', 1, 11), el('b', 'a2', 7, 77, {x: 80}), el('c', 'a3', 3, 33)]);
+
+  const merged = mergeRemote(remote, baseline, local);
+  assert.equal(merged.localChanged, true);
+  assert.deepEqual(merged.conflicts, []);
+  assert.equal(merged.scene.elements[0].version, 5);
+  assert.equal(merged.scene.elements[0].x, 40);
+  assert.equal(merged.scene.elements[1].version, 7);
+  assert.equal(merged.scene.elements[1].x, 80);
+});
+
+test('合并：同一个元素两边都改，本地胜出并记为冲突', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const local = scene([el('a', 'a1', 5, 55, {x: 40}), el('b', 'a2', 2, 22), el('c', 'a3', 3, 33)]);
+  const remote = scene([el('a', 'a1', 8, 88, {x: 99}), el('b', 'a2', 2, 22), el('c', 'a3', 3, 33)]);
+
+  const merged = mergeRemote(remote, baseline, local);
+  assert.deepEqual(merged.conflicts, ['a']);
+  assert.equal(merged.scene.elements[0].version, 5);
+  assert.equal(merged.scene.elements[0].x, 40);
+});
+
+test('合并：远端删掉的元素，本地没动就跟着删', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const remote = scene([el('a', 'a1', 1, 11), el('c', 'a3', 3, 33)]);
+
+  const merged = mergeRemote(remote, baseline, base);
+  assert.deepEqual(merged.scene.elements.map((e) => e.id), ['a', 'c']);
+  assert.equal(merged.localChanged, false);
+});
+
+test('合并：远端删了、本地改过的元素，本地胜出并记为冲突', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const local = scene([el('a', 'a1', 1, 11), el('b', 'a2', 6, 66, {x: 12}), el('c', 'a3', 3, 33)]);
+  const remote = scene([el('a', 'a1', 1, 11), el('c', 'a3', 3, 33)]);
+
+  const merged = mergeRemote(remote, baseline, local);
+  assert.deepEqual(merged.conflicts, ['b']);
+  assert.deepEqual(merged.scene.elements.map((e) => e.id), ['a', 'b', 'c']);
+  assert.equal(merged.scene.elements[1].version, 6);
+});
+
+test('合并：本地删掉、远端改过的元素，保持删除并记为冲突', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const local = scene([el('a', 'a1', 1, 11), el('c', 'a3', 3, 33)]);
+  const remote = scene([el('a', 'a1', 1, 11), el('b', 'a2', 4, 44), el('c', 'a3', 3, 33)]);
+
+  const merged = mergeRemote(remote, baseline, local);
+  assert.deepEqual(merged.conflicts, ['b']);
+  assert.deepEqual(merged.scene.elements.map((e) => e.id), ['a', 'c']);
+});
+
+test('合并：两边各自新增的元素都在，顺序按 index', () => {
+  const base = scene(threeElements());
+  const baseline = createBaseline(base);
+  const local = scene([...threeElements(), el('e', 'a2V', 1, 1)]);
+  const remote = scene([...threeElements(), el('d', 'a0', 1, 1)]);
+
+  const merged = mergeRemote(remote, baseline, local);
+  assert.deepEqual(merged.conflicts, []);
+  assert.deepEqual(merged.scene.elements.map((e) => e.id), ['d', 'a', 'b', 'e', 'c']);
+});
+
+test('合并：图片取并集，本地版本优先', () => {
+  const base = scene(threeElements(), {viewBackgroundColor: '#ffffff'}, {f1: {dataURL: 'data:a'}});
+  const baseline = createBaseline(base);
+  const local = scene(
+    threeElements(),
+    {viewBackgroundColor: '#ffffff'},
+    {f1: {dataURL: 'data:a'}, f2: {dataURL: 'data:local'}},
+  );
+  const remote = scene(
+    threeElements(),
+    {viewBackgroundColor: '#ffffff'},
+    {f1: {dataURL: 'data:a'}, f3: {dataURL: 'data:remote'}},
+  );
+
+  const merged = mergeRemote(remote, baseline, local);
+  assert.deepEqual(Object.keys(merged.scene.files).sort(), ['f1', 'f2', 'f3']);
+  assert.equal(merged.scene.appState.viewBackgroundColor, '#ffffff');
+});
+
+test('sameBaseline：只看版本、appState 与 files', () => {
+  const base = scene(threeElements());
+  assert.equal(sameBaseline(createBaseline(base), createBaseline(base)), true);
+
+  const bumped = scene([el('a', 'a1', 2, 11), el('b', 'a2', 2, 22), el('c', 'a3', 3, 33)]);
+  assert.equal(sameBaseline(createBaseline(base), createBaseline(bumped)), false);
+
+  const appStateChanged = scene(threeElements(), {viewBackgroundColor: '#000000'});
+  assert.equal(sameBaseline(createBaseline(base), createBaseline(appStateChanged)), false);
+
+  const fewer = scene([el('a', 'a1', 1, 11)]);
+  assert.equal(sameBaseline(createBaseline(base), createBaseline(fewer)), false);
 });

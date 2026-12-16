@@ -33,6 +33,8 @@ export type BoardPayload = {
   title: string;
   content: string;
   rev: number;
+  updated_at?: string;
+  size?: number;
 };
 
 export type BoardScene = {
@@ -85,6 +87,7 @@ export type CanvasChange = {
 export type BoardCanvasProps = {
   path: string;
   content: string;
+  revision?: number;
   onChange: (change: CanvasChange) => void;
   onReady: (api: ExcalidrawApi) => void;
   onLoaded?: () => void;
@@ -98,6 +101,7 @@ export type ExcalidrawApi = {
   getFiles: () => Record<string, unknown>;
   scrollToContent: (target?: unknown, opts?: Record<string, unknown>) => void;
   updateScene: (scene: Record<string, unknown>) => void;
+  addFiles: (files: Record<string, unknown>[]) => void;
 };
 
 export type SaveIndicatorProps = {

@@ -106,6 +106,7 @@ function toInitialData(content: string): Record<string, unknown> {
 export default function BoardCanvas({
   path,
   content,
+  revision,
   onChange,
   onReady,
   onLoaded,
@@ -169,6 +170,28 @@ export default function BoardCanvas({
   if (initialRef.current === null) initialRef.current = toInitialData(content);
   const lastSigRef = useRef<string | null>(null);
   if (lastSigRef.current === null) lastSigRef.current = sceneSignature(content);
+  const apiRef = useRef<ExcalidrawApi | null>(null);
+  const appliedRevisionRef = useRef<number | undefined>(revision);
+
+  useEffect(() => {
+    if (!ready || issue) return;
+    if (appliedRevisionRef.current === revision) return;
+    const next = toInitialData(content);
+    initialRef.current = next;
+    const api = apiRef.current;
+    if (!api) return;
+    appliedRevisionRef.current = revision;
+    const files = (next.files ?? {}) as Record<string, unknown>;
+    api.updateScene({elements: next.elements, captureUpdate: 'never'});
+    const binary: Record<string, unknown>[] = [];
+    for (const [id, file] of Object.entries(files)) {
+      const f = (file ?? {}) as Record<string, unknown>;
+      const dataURL = f.dataURL;
+      if (typeof dataURL !== 'string' || !dataURL.startsWith('data:')) continue;
+      binary.push({...f, id: typeof f.id === 'string' ? f.id : id});
+    }
+    if (binary.length > 0) api.addFiles(binary);
+  }, [revision, content, ready, issue]);
 
   useEffect(() => {
     (window as unknown as {EXCALIDRAW_ASSET_PATH?: string}).EXCALIDRAW_ASSET_PATH =
@@ -202,7 +225,10 @@ export default function BoardCanvas({
           langCode="zh-CN"
           theme={theme}
           initialData={initialRef.current}
-          excalidrawAPI={(api) => onReady(api as unknown as ExcalidrawApi)}
+          excalidrawAPI={(api) => {
+            apiRef.current = api as unknown as ExcalidrawApi;
+            onReady(api as unknown as ExcalidrawApi);
+          }}
           onChange={(elements, appState, files) => {
             paintedRef.current = true;
             const sig = changeSignature(elements, files as Record<string, unknown>);

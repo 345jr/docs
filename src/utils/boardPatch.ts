@@ -163,3 +163,111 @@ export function patchIsWorthwhile(patch: BoardPatch, fullBytes: number): boolean
   const patchBytes = new TextEncoder().encode(JSON.stringify(patch)).length;
   return patchBytes < fullBytes * 0.6;
 }
+
+export function sameBaseline(a: SceneBaseline, b: SceneBaseline): boolean {
+  if (a.versions.size !== b.versions.size) return false;
+  if (a.appState !== b.appState || a.files !== b.files) return false;
+  for (const [id, va] of a.versions) {
+    const vb = b.versions.get(id);
+    if (!vb || vb.version !== va.version || vb.versionNonce !== va.versionNonce) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export type MergeResult = {
+  scene: Scene;
+  conflicts: string[];
+  localChanged: boolean;
+};
+
+function orderByIndex(elements: SceneElement[]): SceneElement[] {
+  for (const el of elements) {
+    if (typeof el.index !== 'string' || !el.index) return elements;
+  }
+  return [...elements].sort((a, b) => {
+    const ia = a.index as string;
+    const ib = b.index as string;
+    if (ia === ib) return 0;
+    return ia < ib ? -1 : 1;
+  });
+}
+
+function versionOf(el: SceneElement): {version: number; versionNonce: number} {
+  return {version: asNumber(el.version), versionNonce: asNumber(el.versionNonce)};
+}
+
+/**
+ * 把本地未保存的改动重放到远端新版本上：
+ * 本地没碰过的元素一律跟随远端，本地改过的元素保留本地版本。
+ * conflicts 是「两边都改过同一个元素」的 id，本地胜出，调用方据此提示。
+ */
+export function mergeRemote(
+  remote: Scene,
+  baseline: SceneBaseline,
+  local: Scene,
+): MergeResult {
+  const patch = buildPatch(local, baseline);
+  if (!patch) return {scene: remote, conflicts: [], localChanged: false};
+
+  const remoteVersions = new Map<string, {version: number; versionNonce: number}>();
+  for (const el of remote.elements) {
+    const id = asId(el.id);
+    if (id) remoteVersions.set(id, versionOf(el));
+  }
+
+  const deletes = new Set(patch.deletes ?? []);
+  const upserts = new Map<string, SceneElement>();
+  for (const el of patch.upserts ?? []) {
+    const id = asId(el.id);
+    if (id) upserts.set(id, el);
+  }
+
+  const conflicts: string[] = [];
+  for (const id of upserts.keys()) {
+    const base = baseline.versions.get(id);
+    const rem = remoteVersions.get(id);
+    if (!base) {
+      if (rem) conflicts.push(id);
+      continue;
+    }
+    if (!rem || rem.version !== base.version || rem.versionNonce !== base.versionNonce) {
+      conflicts.push(id);
+    }
+  }
+  for (const id of deletes) {
+    const base = baseline.versions.get(id);
+    const rem = remoteVersions.get(id);
+    if (!base || !rem) continue;
+    if (rem.version !== base.version || rem.versionNonce !== base.versionNonce) {
+      conflicts.push(id);
+    }
+  }
+
+  const merged: SceneElement[] = [];
+  for (const el of remote.elements) {
+    const id = asId(el.id);
+    if (id && deletes.has(id)) continue;
+    const mine = id ? upserts.get(id) : undefined;
+    if (mine) {
+      merged.push(mine);
+      upserts.delete(id);
+      continue;
+    }
+    merged.push(el);
+  }
+  for (const el of upserts.values()) {
+    merged.push(el);
+  }
+
+  const scene: Scene = {
+    type: remote.type,
+    version: remote.version,
+    source: remote.source,
+    elements: orderByIndex(merged),
+    appState: patch.appState ?? remote.appState,
+    files: patch.files ? {...remote.files, ...patch.files} : remote.files,
+  };
+  return {scene, conflicts, localChanged: true};
+}

@@ -40,10 +40,13 @@ import {
 import type {SceneFiles} from '../utils/boardFiles';
 import {
   buildPatch,
+  changeSignature,
   createBaseline,
   isIndexSorted,
+  mergeRemote,
   parseScene,
   patchIsWorthwhile,
+  sameBaseline,
 } from '../utils/boardPatch';
 import type {Scene, SceneBaseline} from '../utils/boardPatch';
 import {
@@ -77,6 +80,8 @@ const BoardCanvas = lazy(() => import('../components/board/BoardCanvas'));
 
 const SAVE_DEBOUNCE_MS = 1200;
 
+const POLL_MS = 3000;
+
 const MIN_LOADING_MS = 320;
 
 const SAVED_HINT_MS = 4000;
@@ -100,6 +105,18 @@ function errMsg(e: unknown): string {
 function baselineOf(content: string): SceneBaseline | null {
   const scene = parseScene(content);
   return scene ? createBaseline(scene) : null;
+}
+
+type Stamp = {updatedAt: string; size: number};
+
+function stampOf(
+  payload: {updated_at?: string; size?: number},
+  row?: BoardSummary,
+): Stamp | null {
+  const updatedAt = payload.updated_at ?? row?.updated_at;
+  const size = payload.size ?? row?.size;
+  if (typeof updatedAt !== 'string' || typeof size !== 'number') return null;
+  return {updatedAt, size};
 }
 
 type NameDialogProps = {
@@ -203,6 +220,7 @@ export default function WhiteboardPage(): React.ReactNode {
   const [dialogBusy, setDialogBusy] = useState(false);
   const [canvasLoaded, setCanvasLoaded] = useState(false);
   const [canvasError, setCanvasError] = useState<string | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
 
   const reportCanvasError = useCallback((message: string) => {
     setCanvasError(message);
@@ -221,8 +239,14 @@ export default function WhiteboardPage(): React.ReactNode {
   const apiRef = useRef<ExcalidrawApi | null>(null);
   const savedHintRef = useRef<number | null>(null);
   const loadingRef = useRef<string | null>(null);
+  const statusRef = useRef<SaveStatus>('idle');
+  const lastSeenRef = useRef<Stamp | null>(null);
+  const expectedSigRef = useRef<string | null>(null);
+  const syncingRef = useRef(false);
+  const applyRemoteRef = useRef<() => Promise<boolean>>(async () => false);
 
   currentRef.current = current;
+  statusRef.current = status;
 
   const replacePath = useCallback((target: string) => {
     if (window.location.pathname === target) return;
@@ -285,7 +309,7 @@ export default function WhiteboardPage(): React.ReactNode {
   };
 
   const flush = useCallback(
-    async (opts: {force?: boolean} = {}): Promise<boolean> => {
+    async (opts: {force?: boolean; retried?: boolean} = {}): Promise<boolean> => {
       clearTimer();
       const pending = pendingRef.current;
       const cur = currentRef.current;
@@ -343,6 +367,7 @@ export default function WhiteboardPage(): React.ReactNode {
               scene,
             });
         baselineRef.current = createBaseline(scene);
+        lastSeenRef.current = {updatedAt: res.updated_at, size: res.size};
         if (pendingRef.current === pending) pendingRef.current = null;
         setCurrent((c) => (c && c.path === cur.path ? {...c, rev: res.rev} : c));
         setStatus(pendingRef.current ? 'dirty' : 'saved');
@@ -369,6 +394,13 @@ export default function WhiteboardPage(): React.ReactNode {
         return true;
       } catch (err) {
         if (err instanceof ConflictError) {
+          if (!opts.retried) {
+            try {
+              await applyRemoteRef.current();
+              return flush({...opts, retried: true});
+            } catch {
+            }
+          }
           setStatus('conflict');
           return false;
         }
@@ -384,6 +416,15 @@ export default function WhiteboardPage(): React.ReactNode {
     (change: CanvasChange) => {
       const cur = currentRef.current;
       if (!cur) return;
+      const expected = expectedSigRef.current;
+      if (expected) {
+        expectedSigRef.current = null;
+        const sig = changeSignature(
+          change.elements,
+          change.files as Record<string, unknown>,
+        );
+        if (sig === expected) return;
+      }
       pendingRef.current = {change, title: cur.title};
       prefetchFiles(change.files as SceneFiles);
       setStatus((s) => (s === 'saving' ? s : 'dirty'));
@@ -395,6 +436,168 @@ export default function WhiteboardPage(): React.ReactNode {
     },
     [flush],
   );
+
+  const applyRemote = useCallback(async (): Promise<boolean> => {
+    const cur = currentRef.current;
+    if (!cur) return false;
+    const payload = await readBoard(cur.path, 'ref');
+    const remoteContent = await hydrateScene(ensureScene(payload.content));
+    const remote = parseScene(remoteContent);
+    if (!remote) throw new Error('远端白板内容无法解析');
+    if (currentRef.current?.path !== cur.path) return false;
+
+    const remoteBaseline = createBaseline(remote);
+    const stamp = stampOf(payload);
+    const baseline = baselineRef.current;
+
+    if (baseline && sameBaseline(baseline, remoteBaseline)) {
+      lastSeenRef.current = stamp ?? lastSeenRef.current;
+      if (payload.rev !== cur.rev) {
+        const same: Current = {...cur, rev: payload.rev};
+        currentRef.current = same;
+        setCurrent(same);
+      }
+      return true;
+    }
+
+    const pending = pendingRef.current;
+    let local: Scene | null = null;
+    if (pending) {
+      if (!baseline) return false;
+      try {
+        local = pending.change.serialize();
+      } catch {
+        return false;
+      }
+    }
+    const merged =
+      baseline && local
+        ? mergeRemote(remote, baseline, local)
+        : {scene: remote, conflicts: [] as string[], localChanged: false};
+
+    let nextContent: string;
+    try {
+      const doc = JSON.parse(remoteContent) as Record<string, unknown>;
+      doc.elements = merged.scene.elements;
+      doc.appState = merged.scene.appState;
+      doc.files = merged.scene.files;
+      nextContent = JSON.stringify(doc);
+    } catch {
+      nextContent = JSON.stringify(merged.scene);
+    }
+
+    clearTimer();
+    baselineRef.current = remoteBaseline;
+    lastSeenRef.current = stamp ?? lastSeenRef.current;
+    expectedSigRef.current = changeSignature(merged.scene.elements, merged.scene.files);
+    if (merged.localChanged) {
+      const scene = merged.scene;
+      pendingRef.current = {
+        change: {
+          elements: scene.elements,
+          appState: scene.appState,
+          files: scene.files,
+          serialize: () => scene,
+        },
+        title: cur.title,
+      };
+      setStatus('dirty');
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        void flush();
+      }, SAVE_DEBOUNCE_MS);
+    } else {
+      pendingRef.current = null;
+    }
+
+    const next: Current = {
+      path: cur.path,
+      title: payload.title || cur.title,
+      rev: payload.rev,
+      content: nextContent,
+    };
+    currentRef.current = next;
+    setCurrent(next);
+    setSyncTick((t) => t + 1);
+    if (merged.conflicts.length > 0) {
+      toast(`远端改了 ${merged.conflicts.length} 个你也改过的元素，已保留你的版本`);
+    } else {
+      toast.success('已同步最新内容');
+    }
+    return true;
+  }, [flush]);
+
+  applyRemoteRef.current = applyRemote;
+
+  const pollRemote = useCallback(async () => {
+    const cur = currentRef.current;
+    if (!cur || syncingRef.current || loadingRef.current) return;
+    if (statusRef.current === 'saving') return;
+    if (document.visibilityState !== 'visible') return;
+    const app = apiRef.current?.getAppState() ?? {};
+    if (
+      app.draggingElement ||
+      app.resizingElement ||
+      app.rotatingElement ||
+      app.editingElement ||
+      app.editingTextElement ||
+      app.editingLinearElement ||
+      app.selectionElement ||
+      app.multiElement
+    ) {
+      return;
+    }
+    syncingRef.current = true;
+    try {
+      const {boards: list} = await fetchBoards();
+      const row = list.find((b) => b.path === cur.path);
+      if (!row || currentRef.current?.path !== cur.path) return;
+      setBoards((prev) => {
+        if (!prev) return prev;
+        const hit = prev.find((b) => b.path === row.path);
+        if (!hit) return prev;
+        if (
+          hit.size === row.size &&
+          hit.updated_at === row.updated_at &&
+          hit.title === row.title
+        ) {
+          return prev;
+        }
+        return prev.map((b) =>
+          b.path === row.path
+            ? {...b, size: row.size, updated_at: row.updated_at, title: row.title}
+            : b,
+        );
+      });
+      const seen = lastSeenRef.current;
+      if (!seen) {
+        lastSeenRef.current = {updatedAt: row.updated_at, size: row.size};
+        return;
+      }
+      if (seen.updatedAt === row.updated_at && seen.size === row.size) return;
+      await applyRemote();
+    } catch {
+    } finally {
+      syncingRef.current = false;
+    }
+  }, [applyRemote]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    const id = window.setInterval(() => {
+      void pollRemote();
+    }, POLL_MS);
+    const onWake = () => {
+      if (document.visibilityState === 'visible') void pollRemote();
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+    };
+  }, [token, pollRemote]);
 
   useEffect(
     () => () => {
@@ -447,11 +650,14 @@ export default function WhiteboardPage(): React.ReactNode {
       setCurrent(null);
       pendingRef.current = null;
       baselineRef.current = null;
+      lastSeenRef.current = null;
+      expectedSigRef.current = null;
       setStatus('idle');
       try {
         const payload = await readBoard(path, 'ref');
         const content = await hydrateScene(ensureScene(payload.content));
         baselineRef.current = baselineOf(payload.content);
+        lastSeenRef.current = stampOf(payload);
         setCurrent({
           path: payload.path,
           title: payload.title || readTitle(content) || pathToTitle(payload.path),
@@ -580,6 +786,8 @@ export default function WhiteboardPage(): React.ReactNode {
         lastPushedRef.current = null;
         setCanvasLoaded(false);
         setCanvasError(null);
+        lastSeenRef.current = null;
+        expectedSigRef.current = null;
         setCurrent({
           path: created.path,
           title: created.title || title,
@@ -677,6 +885,7 @@ export default function WhiteboardPage(): React.ReactNode {
     const cur = currentRef.current;
     if (!cur) return;
     pendingRef.current = null;
+    expectedSigRef.current = null;
     setStatus('idle');
     setCanvasLoaded(false);
     setCanvasError(null);
@@ -684,12 +893,14 @@ export default function WhiteboardPage(): React.ReactNode {
       const payload = await readBoard(cur.path, 'ref');
       const content = await hydrateScene(ensureScene(payload.content));
       baselineRef.current = baselineOf(payload.content);
+      lastSeenRef.current = stampOf(payload);
       setCurrent({
         path: payload.path,
         title: payload.title || pathToTitle(payload.path),
         rev: payload.rev,
         content,
       });
+      setSyncTick((t) => t + 1);
       toast.success('已载入最新版本');
     } catch (err) {
       toast.error(errMsg(err));
@@ -755,6 +966,7 @@ export default function WhiteboardPage(): React.ReactNode {
                         <BoardCanvas
                           path={current.path}
                           content={current.content}
+                          revision={syncTick}
                           onChange={handleCanvasChange}
                           onReady={(api) => {
                             apiRef.current = api;
