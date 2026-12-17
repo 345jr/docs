@@ -45,27 +45,9 @@
   flex-shrink: 0;
 }
 
-.sidebarTitleWrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
 .sidebarTitle {
   font-weight: var(--ifm-font-weight-bold);
   font-size: 0.9rem;
-}
-
-.readOnlyBadge {
-  padding: 0.05rem 0.4rem;
-  border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: var(--ifm-font-weight-normal);
-  line-height: 1.5;
-  color: var(--ifm-color-emphasis-700);
-  background: var(--ifm-color-emphasis-100);
-  white-space: nowrap;
 }
 
 .sidebarActions {
@@ -1036,6 +1018,11 @@
 
 .canvasHost > :global(.excalidraw) {
   height: 100%;
+}
+
+/* 只读查看时隐藏 Excalidraw 底部工具栏（主菜单/保存/导出等对查看无用） */
+.canvasHost.viewOnly :global(.App-bottom-bar) {
+  display: none !important;
 }
 
 .canvasFallback {

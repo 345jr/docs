@@ -233,7 +233,9 @@ export default function BoardCanvas({
   const {Excalidraw, serializeAsJSON} = mod;
 
   return (
-    <div className={styles.canvasHost} data-obscured={hidden ? '' : undefined}>
+    <div
+      className={readOnly ? `${styles.canvasHost} ${styles.viewOnly}` : styles.canvasHost}
+      data-obscured={hidden ? '' : undefined}>
       <CanvasErrorBoundary onError={report}>
         <Excalidraw
           key={path}

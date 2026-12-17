@@ -591,10 +591,7 @@ export default function BoardList({
   const panel = (
     <>
       <div className={styles.sidebarHead}>
-        <div className={styles.sidebarTitleWrap}>
-          <span className={styles.sidebarTitle}>白板</span>
-          {readOnly ? <span className={styles.readOnlyBadge}>仅查看</span> : null}
-        </div>
+        <span className={styles.sidebarTitle}>白板</span>
         {headerStatus ? (
           <div className={styles.sidebarStatus}>{headerStatus}</div>
         ) : null}
