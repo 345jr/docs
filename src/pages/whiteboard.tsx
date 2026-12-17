@@ -47,8 +47,14 @@ import {
   parseScene,
   patchIsWorthwhile,
   sameBaseline,
+  sameVersions,
 } from '../utils/boardPatch';
 import type {Scene, SceneBaseline} from '../utils/boardPatch';
+import {
+  newBoardPaths,
+  sameBoardList,
+  sameGroupList,
+} from '../utils/boardListSync';
 import {
   MAX_BOARD_BYTES,
   byteSize,
@@ -68,6 +74,7 @@ import {
 import type {
   BoardGroup,
   BoardLayout,
+  BoardPayload,
   BoardSummary,
   CanvasChange,
   ExcalidrawApi,
@@ -244,9 +251,14 @@ export default function WhiteboardPage(): React.ReactNode {
   const expectedSigRef = useRef<string | null>(null);
   const syncingRef = useRef(false);
   const applyRemoteRef = useRef<() => Promise<boolean>>(async () => false);
+  const listEpochRef = useRef(0);
+  const boardsRef = useRef<BoardSummary[] | null>(null);
+  const missingRef = useRef(false);
+  const lastPushedRef = useRef<string | null>(null);
 
   currentRef.current = current;
   statusRef.current = status;
+  boardsRef.current = boards;
 
   const replacePath = useCallback((target: string) => {
     if (window.location.pathname === target) return;
@@ -275,6 +287,7 @@ export default function WhiteboardPage(): React.ReactNode {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      listEpochRef.current += 1;
       setToken(null);
       setBoards(null);
       setCurrent(null);
@@ -283,18 +296,27 @@ export default function WhiteboardPage(): React.ReactNode {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
+  const acceptBoardList = useCallback(
+    (list: BoardSummary[], groupList: BoardGroup[]) => {
+      setBoards((prev) => (prev && sameBoardList(prev, list) ? prev : list));
+      setGroups((prev) => (sameGroupList(prev, groupList) ? prev : groupList));
+    },
+    [],
+  );
+
   const reloadList = useCallback(async () => {
+    const epoch = ++listEpochRef.current;
     setLoadingList(true);
     try {
       const {boards: list, groups: groupList} = await fetchBoards();
-      setBoards(list);
-      setGroups(groupList);
+      if (epoch !== listEpochRef.current) return;
+      acceptBoardList(list, groupList);
     } catch (err) {
       if (getToken()) toast.error(errMsg(err));
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [acceptBoardList]);
 
   useEffect(() => {
     if (!token) return;
@@ -368,6 +390,7 @@ export default function WhiteboardPage(): React.ReactNode {
             });
         baselineRef.current = createBaseline(scene);
         lastSeenRef.current = {updatedAt: res.updated_at, size: res.size};
+        listEpochRef.current += 1;
         if (pendingRef.current === pending) pendingRef.current = null;
         setCurrent((c) => (c && c.path === cur.path ? {...c, rev: res.rev} : c));
         setStatus(pendingRef.current ? 'dirty' : 'saved');
@@ -529,46 +552,115 @@ export default function WhiteboardPage(): React.ReactNode {
 
   applyRemoteRef.current = applyRemote;
 
+  const handleMissingCurrent = useCallback(
+    async (
+      cur: Current,
+      list: BoardSummary[],
+      prevList: BoardSummary[] | null,
+    ) => {
+      if (missingRef.current) return;
+      missingRef.current = true;
+      try {
+        // 白板在别处被改名时，旧 path 消失、新 path 出现；rev 与元素版本跟着板走，
+        // 靠这两样认出「换了名字的同一块板」，把当前正在看的这块接过去。
+        for (const path of newBoardPaths(prevList, list)) {
+          if (currentRef.current?.path !== cur.path) return;
+          let payload: BoardPayload;
+          try {
+            payload = await readBoard(path, 'ref');
+          } catch {
+            continue;
+          }
+          if (currentRef.current?.path !== cur.path) return;
+          if (payload.rev !== cur.rev) continue;
+          const scene = parseScene(ensureScene(payload.content));
+          const baseline = baselineRef.current;
+          if (!scene || !baseline) continue;
+          if (!sameVersions(baseline, createBaseline(scene))) continue;
+
+          const next: Current = {
+            ...cur,
+            path: payload.path,
+            title: payload.title || cur.title,
+            rev: payload.rev,
+          };
+          currentRef.current = next;
+          setCurrent(next);
+          if (pendingRef.current) {
+            pendingRef.current = {...pendingRef.current, title: next.title};
+          }
+          lastSeenRef.current = stampOf(payload) ?? lastSeenRef.current;
+          lastPushedRef.current = next.path;
+          replacePath(`/whiteboard/${encodeURIComponent(next.path)}`);
+          setCurrentSlug(next.path);
+          toast.success(`白板已改名，已跟上「${next.title}」`);
+          return;
+        }
+
+        if (currentRef.current?.path !== cur.path) return;
+        // 新列表里找不到同一块板：它在别处被删除了。
+        clearTimer();
+        pendingRef.current = null;
+        baselineRef.current = null;
+        lastSeenRef.current = null;
+        expectedSigRef.current = null;
+        lastPushedRef.current = null;
+        setStatus('idle');
+        currentRef.current = null;
+        setCurrent(null);
+        replacePath('/whiteboard');
+        setCurrentSlug('');
+        toast('当前白板已被删除或改名，已关闭');
+      } finally {
+        missingRef.current = false;
+      }
+    },
+    [replacePath],
+  );
+
   const pollRemote = useCallback(async () => {
-    const cur = currentRef.current;
-    if (!cur || syncingRef.current || loadingRef.current) return;
-    if (statusRef.current === 'saving') return;
+    if (syncingRef.current) return;
     if (document.visibilityState !== 'visible') return;
-    const app = apiRef.current?.getAppState() ?? {};
-    if (
-      app.draggingElement ||
-      app.resizingElement ||
-      app.rotatingElement ||
-      app.editingElement ||
-      app.editingTextElement ||
-      app.editingLinearElement ||
-      app.selectionElement ||
-      app.multiElement
-    ) {
-      return;
-    }
     syncingRef.current = true;
     try {
-      const {boards: list} = await fetchBoards();
+      const epoch = listEpochRef.current;
+      const {boards: list, groups: groupList} = await fetchBoards();
+      if (epoch !== listEpochRef.current) return;
+      const prevList = boardsRef.current;
+      acceptBoardList(list, groupList);
+
+      const cur = currentRef.current;
+      if (!cur || loadingRef.current) return;
+
       const row = list.find((b) => b.path === cur.path);
-      if (!row || currentRef.current?.path !== cur.path) return;
-      setBoards((prev) => {
-        if (!prev) return prev;
-        const hit = prev.find((b) => b.path === row.path);
-        if (!hit) return prev;
-        if (
-          hit.size === row.size &&
-          hit.updated_at === row.updated_at &&
-          hit.title === row.title
-        ) {
-          return prev;
+      if (!row) {
+        await handleMissingCurrent(cur, list, prevList);
+        return;
+      }
+
+      if (row.title && row.title !== cur.title) {
+        const active: Current = {...cur, title: row.title};
+        currentRef.current = active;
+        setCurrent(active);
+        if (pendingRef.current) {
+          pendingRef.current = {...pendingRef.current, title: row.title};
         }
-        return prev.map((b) =>
-          b.path === row.path
-            ? {...b, size: row.size, updated_at: row.updated_at, title: row.title}
-            : b,
-        );
-      });
+      }
+
+      if (statusRef.current === 'saving') return;
+      const app = apiRef.current?.getAppState() ?? {};
+      if (
+        app.draggingElement ||
+        app.resizingElement ||
+        app.rotatingElement ||
+        app.editingElement ||
+        app.editingTextElement ||
+        app.editingLinearElement ||
+        app.selectionElement ||
+        app.multiElement
+      ) {
+        return;
+      }
       const seen = lastSeenRef.current;
       if (!seen) {
         lastSeenRef.current = {updatedAt: row.updated_at, size: row.size};
@@ -580,7 +672,7 @@ export default function WhiteboardPage(): React.ReactNode {
     } finally {
       syncingRef.current = false;
     }
-  }, [applyRemote]);
+  }, [acceptBoardList, applyRemote, handleMissingCurrent]);
 
   useEffect(() => {
     if (!token) return undefined;
@@ -699,7 +791,6 @@ export default function WhiteboardPage(): React.ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSlug, boards, token]);
 
-  const lastPushedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!current) return;
     if (lastPushedRef.current === current.path) return;
@@ -768,6 +859,7 @@ export default function WhiteboardPage(): React.ReactNode {
           return;
         }
         const created = await createBoard({path, title});
+        listEpochRef.current += 1;
         setDialog(null);
         const createdContent = created.content || emptyScene();
         baselineRef.current = baselineOf(createdContent);
@@ -818,6 +910,7 @@ export default function WhiteboardPage(): React.ReactNode {
           newPath: newPath === target.path ? target.path : newPath,
           title,
         });
+        listEpochRef.current += 1;
         setDialog(null);
         setBoards((list) =>
           (list || []).map((b) =>
@@ -825,7 +918,12 @@ export default function WhiteboardPage(): React.ReactNode {
           ),
         );
         if (currentRef.current?.path === target.path) {
-          setCurrent((c) => (c ? {...c, path: res.path, title} : c));
+          const next: Current = {...currentRef.current, path: res.path, title};
+          currentRef.current = next;
+          setCurrent(next);
+          if (pendingRef.current) {
+            pendingRef.current = {...pendingRef.current, title};
+          }
           lastPushedRef.current = null;
         }
         void reloadList();
@@ -844,6 +942,7 @@ export default function WhiteboardPage(): React.ReactNode {
       if (!window.confirm(`删除白板「${board.title}」？此操作不可撤销。`)) return;
       try {
         await deleteBoard(board.path);
+        listEpochRef.current += 1;
         setBoards((list) => (list || []).filter((b) => b.path !== board.path));
         if (currentRef.current?.path === board.path) {
           pendingRef.current = null;
@@ -864,6 +963,7 @@ export default function WhiteboardPage(): React.ReactNode {
   );
 
   const applyLayout = useCallback((layout: BoardLayout) => {
+    listEpochRef.current += 1;
     setGroups(layout.groups);
     setBoards((list) => (list ? applyLayoutToBoards(list, layout) : list));
   }, []);

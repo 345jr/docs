@@ -11,6 +11,7 @@ import {
   parseScene,
   patchIsWorthwhile,
   sameBaseline,
+  sameVersions,
   stableStringify,
 } from '../src/utils/boardPatch.ts';
 
@@ -347,4 +348,18 @@ test('sameBaseline：只看版本、appState 与 files', () => {
 
   const fewer = scene([el('a', 'a1', 1, 11)]);
   assert.equal(sameBaseline(createBaseline(base), createBaseline(fewer)), false);
+});
+
+test('sameVersions：只比元素版本，不看 appState 与 files', () => {
+  const base = createBaseline(scene(threeElements()));
+  const viewChanged = createBaseline(
+    scene(threeElements(), {viewBackgroundColor: '#000000'}, {f1: {dataURL: 'data:a'}}),
+  );
+  assert.equal(sameVersions(base, viewChanged), true);
+
+  const bumped = scene([el('a', 'a1', 2, 11), el('b', 'a2', 2, 22), el('c', 'a3', 3, 33)]);
+  assert.equal(sameVersions(base, createBaseline(bumped)), false);
+
+  const fewer = scene([el('a', 'a1', 1, 11)]);
+  assert.equal(sameVersions(base, createBaseline(fewer)), false);
 });

@@ -164,9 +164,9 @@ export function patchIsWorthwhile(patch: BoardPatch, fullBytes: number): boolean
   return patchBytes < fullBytes * 0.6;
 }
 
-export function sameBaseline(a: SceneBaseline, b: SceneBaseline): boolean {
+/** 只比元素的 id / version / versionNonce，不看 appState 与 files。 */
+export function sameVersions(a: SceneBaseline, b: SceneBaseline): boolean {
   if (a.versions.size !== b.versions.size) return false;
-  if (a.appState !== b.appState || a.files !== b.files) return false;
   for (const [id, va] of a.versions) {
     const vb = b.versions.get(id);
     if (!vb || vb.version !== va.version || vb.versionNonce !== va.versionNonce) {
@@ -174,6 +174,11 @@ export function sameBaseline(a: SceneBaseline, b: SceneBaseline): boolean {
     }
   }
   return true;
+}
+
+export function sameBaseline(a: SceneBaseline, b: SceneBaseline): boolean {
+  if (a.appState !== b.appState || a.files !== b.files) return false;
+  return sameVersions(a, b);
 }
 
 export type MergeResult = {
