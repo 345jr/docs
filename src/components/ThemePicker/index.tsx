@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import clsx from 'clsx';
 import {Dialog} from '@base-ui/react/dialog';
 import {
   DEFAULT_HOME_THEME_ID,
@@ -150,7 +151,15 @@ function injectTheme(choice: ThemeChoice | null): void {
   }
 }
 
-export default function ThemePicker(): React.ReactNode {
+type ThemePickerProps = {
+  mobile?: boolean;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+};
+
+export default function ThemePicker({
+  mobile = false,
+  onClick,
+}: ThemePickerProps = {}): React.ReactNode {
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<ThemeChoice | null>(null);
   const [customHex, setCustomHex] = useState('#4263eb');
@@ -198,29 +207,19 @@ export default function ThemePicker(): React.ReactNode {
     apply({name: '自定义', light: customHex});
   };
 
+  const trigger = (
+    <Dialog.Trigger
+      className={clsx(styles.trigger, mobile && 'menu__link', mobile && styles.mobileTrigger)}
+      aria-label="配置主题"
+      title="配置主题"
+      onClick={mobile ? onClick : undefined}>
+      主题
+    </Dialog.Trigger>
+  );
+
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger
-        className={styles.trigger}
-        aria-label="配置主题"
-        title="配置主题">
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true">
-          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
-          <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
-          <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
-          <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
-          <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-        </svg>
-      </Dialog.Trigger>
+      {mobile ? <li className="menu__list-item">{trigger}</li> : trigger}
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.backdrop} />
         <Dialog.Popup className={styles.popup}>

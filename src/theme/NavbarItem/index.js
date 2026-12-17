@@ -4,28 +4,26 @@ import FontPicker from '@site/src/components/FontPicker';
 import ThemePicker from '@site/src/components/ThemePicker';
 import SectionLink from '@site/src/components/SectionLink';
 
-const SECTION_BY_TO = {
-  '/whiteboard': 'whiteboard',
-  '/private': 'private',
-  '/editor': 'editor',
-};
-
 export default function NavbarItemWrapper(props) {
-  if (props.type === 'custom-fontPicker') {
-    return <FontPicker {...props} />;
+  const {mobile = false, onClick, type} = props;
+  if (type === 'custom-fontPicker') {
+    return <FontPicker mobile={mobile} />;
   }
-  if (props.type === 'custom-themePicker') {
-    return <ThemePicker {...props} />;
+  if (type === 'custom-themePicker') {
+    return <ThemePicker mobile={mobile} onClick={onClick} />;
   }
-  if (props.type === 'custom-sectionLink') {
-    return (
+  if (type === 'custom-sectionLink') {
+    const link = (
       <SectionLink
-        className="navbar__item navbar__link"
+        className={mobile ? 'menu__link' : 'navbar__item navbar__link'}
+        activeClassName={mobile ? 'menu__link--active' : 'navbar__link--active'}
         section={props.section}
-        to={props.to}>
+        to={props.to}
+        onClick={mobile ? onClick : undefined}>
         {props.label}
       </SectionLink>
     );
+    return mobile ? <li className="menu__list-item">{link}</li> : link;
   }
   return <NavbarItem {...props} />;
 }

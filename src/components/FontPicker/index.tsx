@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import clsx from 'clsx';
 import {Select} from '@base-ui/react/select';
 import toast from 'react-hot-toast';
 import {usePluginData} from '@docusaurus/useGlobalData';
@@ -89,7 +90,11 @@ function applyFont(choice: FontChoice) {
   }
 }
 
-export default function FontPicker(): React.ReactNode {
+type FontPickerProps = {
+  mobile?: boolean;
+};
+
+export default function FontPicker({mobile = false}: FontPickerProps = {}): React.ReactNode {
   const [value, setValue] = useState<FontChoice>('system');
   const webfonts = usePluginData('cjk-webfonts') as WebfontsData;
   const {withBaseUrl} = useBaseUrlUtils();
@@ -146,22 +151,28 @@ export default function FontPicker(): React.ReactNode {
       });
   };
 
+  const trigger = (
+    <Select.Trigger
+      className={clsx(styles.trigger, mobile && 'menu__link', mobile && styles.mobileTrigger)}
+      aria-label="选择正文字体">
+      <Select.Value>{(v) => FONTS.find((f) => f.value === v)?.label}</Select.Value>
+      <Select.Icon className={styles.icon}>
+        <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M4 6l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </svg>
+      </Select.Icon>
+    </Select.Trigger>
+  );
+
   return (
     <Select.Root<FontChoice> value={value} onValueChange={handleChange}>
-      <Select.Trigger className={styles.trigger} aria-label="选择正文字体">
-        <Select.Value>{(v) => FONTS.find((f) => f.value === v)?.label}</Select.Value>
-        <Select.Icon className={styles.icon}>
-          <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M4 6l4 4 4-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        </Select.Icon>
-      </Select.Trigger>
+      {mobile ? <li className="menu__list-item">{trigger}</li> : trigger}
       <Select.Portal>
         <Select.Positioner
           className={styles.positioner}
