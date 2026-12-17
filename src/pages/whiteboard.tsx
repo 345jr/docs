@@ -8,6 +8,8 @@ import React, {
   useState,
 } from 'react';
 import {useLocation} from '@docusaurus/router';
+import {NavbarSecondaryMenuFiller} from '@docusaurus/theme-common';
+import {useNavbarMobileSidebar} from '@docusaurus/theme-common/internal';
 import Layout from '@theme/Layout';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import {Dialog} from '@base-ui/react/dialog';
@@ -294,6 +296,54 @@ function DeleteBoardDialog({
   );
 }
 
+const noop = () => {};
+const noopBoard = (_board: BoardSummary) => {};
+const noopLayout = (_layout: BoardLayout) => {};
+
+type MobileBoardMenuProps = {
+  boards: BoardSummary[] | null;
+  groups: BoardGroup[];
+  activePath: string | null;
+  loading: boolean;
+  onSelect: (path: string) => void;
+  onFit: () => void;
+};
+
+function MobileBoardMenu({
+  boards,
+  groups,
+  activePath,
+  loading,
+  onSelect,
+  onFit,
+}: MobileBoardMenuProps): React.ReactNode {
+  const mobileSidebar = useNavbarMobileSidebar();
+  return (
+    <BoardList
+      variant="mobile"
+      readOnly
+      boards={boards}
+      groups={groups}
+      activePath={activePath}
+      loading={loading}
+      collapsed={false}
+      onSelect={(path) => {
+        onSelect(path);
+        mobileSidebar.toggle();
+      }}
+      onCreate={noop}
+      onFit={() => {
+        onFit();
+        mobileSidebar.toggle();
+      }}
+      onRename={noopBoard}
+      onDelete={noopBoard}
+      onLayoutChange={noopLayout}
+      onToggleCollapse={noop}
+    />
+  );
+}
+
 export default function WhiteboardPage(): React.ReactNode {
   const location = useLocation();
 
@@ -380,7 +430,6 @@ export default function WhiteboardPage(): React.ReactNode {
       const mobile = mq.matches;
       mobileRef.current = mobile;
       setIsMobile(mobile);
-      if (mobile) setCollapsed(true);
     };
     sync();
     mq.addEventListener('change', sync);
@@ -861,7 +910,6 @@ export default function WhiteboardPage(): React.ReactNode {
           content,
         });
         setSavedAt(null);
-        if (mobileRef.current) setCollapsed(true);
       } catch (err) {
         toast.error(errMsg(err));
         void reloadList();
@@ -1117,9 +1165,33 @@ export default function WhiteboardPage(): React.ReactNode {
     }
   }, []);
 
+  const handleMobileSelect = useCallback(
+    (path: string) => {
+      void openBoard(path);
+    },
+    [openBoard],
+  );
+
+  const handleMobileFit = useCallback(() => {
+    apiRef.current?.scrollToContent(undefined, {fitToContent: true});
+  }, []);
+
   return (
     <Layout title="私有白板" description="仅自己可见的白板">
       <Toaster position="top-center" toastOptions={{duration: 4000}} />
+      {isMobile && mounted && token ? (
+        <NavbarSecondaryMenuFiller
+          component={MobileBoardMenu}
+          props={{
+            boards,
+            groups,
+            activePath: current?.path ?? null,
+            loading: loadingList,
+            onSelect: handleMobileSelect,
+            onFit: handleMobileFit,
+          }}
+        />
+      ) : null}
       {!mounted ? null : !token ? (
         <LoginForm
           title="私有白板"
@@ -1132,31 +1204,23 @@ export default function WhiteboardPage(): React.ReactNode {
       ) : (
         <div className={styles.shell}>
           <div className={styles.body}>
-            {!collapsed && (
-              <div
-                className={styles.sidebarScrim}
-                onClick={() => setCollapsed(true)}
-                role="presentation"
-              />
-            )}
-            <BoardList
-              boards={boards}
-              groups={groups}
-              activePath={current?.path ?? null}
-              loading={loadingList}
-              collapsed={collapsed}
-              readOnly={isMobile}
-              onSelect={(p) => void openBoard(p)}
-              onCreate={() => setDialog({mode: 'create'})}
-              onFit={() => {
-                apiRef.current?.scrollToContent(undefined, {fitToContent: true});
-              }}
-              onRename={(b) => setDialog({mode: 'rename', board: b})}
-              onDelete={(b) => setDeleteTarget(b)}
-              onLayoutChange={(layout) => void handleLayoutChange(layout)}
-              onToggleCollapse={() => setCollapsed((v) => !v)}
-              headerStatus={
-                isMobile ? undefined : (
+            {!isMobile ? (
+              <BoardList
+                boards={boards}
+                groups={groups}
+                activePath={current?.path ?? null}
+                loading={loadingList}
+                collapsed={collapsed}
+                onSelect={(p) => void openBoard(p)}
+                onCreate={() => setDialog({mode: 'create'})}
+                onFit={() => {
+                  apiRef.current?.scrollToContent(undefined, {fitToContent: true});
+                }}
+                onRename={(b) => setDialog({mode: 'rename', board: b})}
+                onDelete={(b) => setDeleteTarget(b)}
+                onLayoutChange={(layout) => void handleLayoutChange(layout)}
+                onToggleCollapse={() => setCollapsed((v) => !v)}
+                headerStatus={
                   <SaveIndicator
                     status={status}
                     savedAt={savedAt}
@@ -1166,9 +1230,9 @@ export default function WhiteboardPage(): React.ReactNode {
                     }}
                     onReload={() => void handleReload()}
                   />
-                )
-              }
-            />
+                }
+              />
+            ) : null}
 
             <div className={styles.contentCol}>
               <div className={styles.canvasArea}>
@@ -1204,7 +1268,7 @@ export default function WhiteboardPage(): React.ReactNode {
                     <p>
                       {isMobile
                         ? boards && boards.length > 0
-                          ? '点左上角「白板列表」选择一块查看。'
+                          ? '点左上角菜单按钮，选择一块白板查看。'
                           : '还没有白板，请在电脑端新建。'
                         : boards && boards.length > 0
                           ? '从左侧选择一块，或新建一块空白白板。'

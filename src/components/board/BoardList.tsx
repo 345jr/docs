@@ -133,19 +133,6 @@ function IconArrow() {
   );
 }
 
-function IconList() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 4h11M2.5 8h11M2.5 12h11"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 const SECTION_PREFIX = 'section:';
 
 type Section = {
@@ -447,6 +434,7 @@ export default function BoardList({
   activePath,
   loading,
   collapsed,
+  variant = 'sidebar',
   readOnly = false,
   headerStatus,
   onSelect,
@@ -600,106 +588,115 @@ export default function BoardList({
     commit(next);
   };
 
-  return (
+  const panel = (
     <>
-      <aside className={clsx(styles.sidebar, collapsed && styles.sidebarCollapsed)}>
-      <div className={styles.sidebarInner}>
-        <div className={styles.sidebarHead}>
-          <div className={styles.sidebarTitleWrap}>
-            <span className={styles.sidebarTitle}>白板</span>
-            {readOnly ? <span className={styles.readOnlyBadge}>仅查看</span> : null}
-          </div>
-          {headerStatus ? (
-            <div className={styles.sidebarStatus}>{headerStatus}</div>
-          ) : null}
-          <div className={styles.sidebarActions}>
-            {!readOnly ? (
-              <button
-                type="button"
-                className={styles.iconBtn}
-                onClick={() => setManagerOpen(true)}
-                title="管理分组"
-                aria-label="管理分组">
-                <GroupIcon icon="folder" size={16} />
-              </button>
-            ) : null}
+      <div className={styles.sidebarHead}>
+        <div className={styles.sidebarTitleWrap}>
+          <span className={styles.sidebarTitle}>白板</span>
+          {readOnly ? <span className={styles.readOnlyBadge}>仅查看</span> : null}
+        </div>
+        {headerStatus ? (
+          <div className={styles.sidebarStatus}>{headerStatus}</div>
+        ) : null}
+        <div className={styles.sidebarActions}>
+          {!readOnly ? (
             <button
               type="button"
               className={styles.iconBtn}
-              onClick={onFit}
-              disabled={!activePath}
-              title="适应画布（缩放到全部内容）"
-              aria-label="适应画布">
-              <IconFit />
+              onClick={() => setManagerOpen(true)}
+              title="管理分组"
+              aria-label="管理分组">
+              <GroupIcon icon="folder" size={16} />
             </button>
-            {!readOnly ? (
-              <button
-                type="button"
-                className={styles.iconBtn}
-                onClick={onCreate}
-                title="新建白板"
-                aria-label="新建白板">
-                <IconPlus />
-              </button>
-            ) : null}
-          </div>
+          ) : null}
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={onFit}
+            disabled={!activePath}
+            title="适应画布（缩放到全部内容）"
+            aria-label="适应画布">
+            <IconFit />
+          </button>
+          {!readOnly ? (
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={onCreate}
+              title="新建白板"
+              aria-label="新建白板">
+              <IconPlus />
+            </button>
+          ) : null}
         </div>
+      </div>
 
-        <div className={styles.searchWrap}>
-          <input
-            type="search"
-            className={styles.search}
-            value={keyword}
-            placeholder="搜索白板"
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-        </div>
+      <div className={styles.searchWrap}>
+        <input
+          type="search"
+          className={styles.search}
+          value={keyword}
+          placeholder="搜索白板"
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+      </div>
 
-        <div className={clsx('menu', 'thin-scrollbar', styles.sidebarScroll)}>
-          {loading && !boards ? (
-            <p className={styles.placeholder}>加载中…</p>
-          ) : shown.length === 0 ? (
-            <p className={styles.placeholder}>
-              {boards && boards.length > 0
-                ? '没有匹配的白板。'
-                : readOnly
-                  ? '还没有白板。'
-                  : '还没有白板。点右上角 + 新建一块。'}
-            </p>
-          ) : (
-            <DndContext
-              sensors={sensors}
-              collisionDetection={collisionDetection}
-              modifiers={[restrictToVerticalAxis]}
-              onDragStart={handleDragStart}
-              onDragEnd={handleDragEnd}
-              onDragCancel={() => setDragPath(null)}>
-              {visibleSections.map((section, index) => (
-                <BoardSection
-                  key={section.id || '__ungrouped__'}
-                  section={section}
-                  activePath={activePath}
-                  groups={groups}
-                  handlers={handlers}
-                  readOnly={readOnly}
-                  ready={readyOnce}
-                  dragging={dragPath !== null}
-                  showDivider={index > 0}
-                />
-              ))}
-              <DragOverlay>
-                {draggingBoard ? (
-                  <div className={styles.dragGhost}>
-                    <span className={styles.rowTitle}>{draggingBoard.title}</span>
-                    <span className={styles.rowMeta}>
-                      {formatTime(draggingBoard.updated_at)}
-                    </span>
-                  </div>
-                ) : null}
-              </DragOverlay>
-            </DndContext>
-          )}
-        </div>
+      <div className={clsx('menu', 'thin-scrollbar', styles.sidebarScroll)}>
+        {loading && !boards ? (
+          <p className={styles.placeholder}>加载中…</p>
+        ) : shown.length === 0 ? (
+          <p className={styles.placeholder}>
+            {boards && boards.length > 0
+              ? '没有匹配的白板。'
+              : readOnly
+                ? '还没有白板。'
+                : '还没有白板。点右上角 + 新建一块。'}
+          </p>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={collisionDetection}
+            modifiers={[restrictToVerticalAxis]}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={() => setDragPath(null)}>
+            {visibleSections.map((section, index) => (
+              <BoardSection
+                key={section.id || '__ungrouped__'}
+                section={section}
+                activePath={activePath}
+                groups={groups}
+                handlers={handlers}
+                readOnly={readOnly}
+                ready={readyOnce}
+                dragging={dragPath !== null}
+                showDivider={index > 0}
+              />
+            ))}
+            <DragOverlay>
+              {draggingBoard ? (
+                <div className={styles.dragGhost}>
+                  <span className={styles.rowTitle}>{draggingBoard.title}</span>
+                  <span className={styles.rowMeta}>
+                    {formatTime(draggingBoard.updated_at)}
+                  </span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        )}
+      </div>
+    </>
+  );
+
+  if (variant === 'mobile') {
+    return <div className={styles.mobilePanel}>{panel}</div>;
+  }
+
+  return (
+    <aside className={clsx(styles.sidebar, collapsed && styles.sidebarCollapsed)}>
+      <div className={styles.sidebarInner}>
+        {panel}
 
         <button
           type="button"
@@ -734,30 +731,7 @@ export default function BoardList({
           }}
         />
       ) : null}
-      </aside>
-
-      {collapsed ? (
-        <div className={styles.mobileFabGroup}>
-          <button
-            type="button"
-            className={styles.mobileFab}
-            onClick={onToggleCollapse}
-            title="展开白板列表"
-            aria-label="展开白板列表">
-            <IconList />
-            <span>白板列表</span>
-          </button>
-          <button
-            type="button"
-            className={styles.mobileFab}
-            onClick={onFit}
-            disabled={!activePath}
-            title="适应画布"
-            aria-label="适应画布">
-            <IconFit />
-          </button>
-        </div>
-      ) : null}
-    </>
+    </aside>
   );
+
 }

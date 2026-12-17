@@ -67,6 +67,7 @@ export type BoardListProps = {
   activePath: string | null;
   loading: boolean;
   collapsed: boolean;
+  variant?: 'sidebar' | 'mobile';
   readOnly?: boolean;
   headerStatus?: ReactNode;
   onSelect: (path: string) => void;

@@ -974,74 +974,39 @@
   background: var(--ifm-color-emphasis-100);
 }
 
-@media (max-width: 996px) {
-  .sidebar {
-    position: absolute;
-    z-index: 20;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(var(--doc-sidebar-width, 300px), 86vw);
-    background: var(--ifm-background-surface-color);
-    box-shadow: var(--ifm-global-shadow-md);
-  }
-
-  .sidebarInner {
-    width: 100%;
-  }
-
-  .sidebarCollapsed {
-    width: 0;
-    border-right: none;
-    box-shadow: none;
-    pointer-events: none;
-  }
-
-  .expandBtn {
-    display: none;
-  }
+/* 白板列表挂在导航栏侧边栏的二级菜单里：让返回按钮固定在上方、列表内部滚动 */
+:global(.navbar-sidebar__item):has(> .mobilePanel) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
 }
 
-.mobileFabGroup {
-  display: none;
+.mobilePanel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  padding-bottom: 0.5rem;
 }
 
-@media (max-width: 996px) {
-  .mobileFabGroup {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    position: absolute;
-    top: 0.65rem;
-    left: 0.65rem;
-    z-index: 14;
-  }
+.mobilePanel .sidebarHead {
+  padding: 0.15rem 0.25rem 0.5rem;
+}
 
-  .mobileFab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.3rem;
-    height: 34px;
-    padding: 0 0.7rem;
-    border: 1px solid var(--ifm-color-emphasis-300);
-    border-radius: 999px;
-    background: var(--ifm-background-surface-color);
-    box-shadow: var(--ifm-global-shadow-md);
-    color: var(--ifm-font-color-base);
-    font: inherit;
-    font-size: 0.8rem;
-    line-height: 1;
-    cursor: pointer;
-  }
+.mobilePanel .searchWrap {
+  padding: 0 0.25rem 0.5rem;
+}
 
-  .mobileFab:hover {
-    background: var(--ifm-color-emphasis-100);
-  }
+.mobilePanel .sidebarScroll {
+  padding: 0.25rem 0;
+}
 
-  .mobileFab:disabled {
-    opacity: 0.45;
-    cursor: default;
+@supports (scrollbar-gutter: stable) {
+  .mobilePanel .sidebarScroll {
+    padding: 0.25rem 0;
+    scrollbar-gutter: auto;
   }
 }
 
