@@ -153,7 +153,12 @@ export default function FontPicker({mobile = false}: FontPickerProps = {}): Reac
 
   const trigger = (
     <Select.Trigger
-      className={clsx(styles.trigger, mobile && 'menu__link', mobile && styles.mobileTrigger)}
+      className={clsx(
+        styles.trigger,
+        !mobile && styles.desktopOnly,
+        mobile && 'menu__link',
+        mobile && styles.mobileTrigger,
+      )}
       aria-label="字体选择">
       <span>字体选择</span>
       <Select.Icon className={styles.icon}>

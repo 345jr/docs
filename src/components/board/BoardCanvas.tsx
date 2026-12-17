@@ -112,6 +112,7 @@ export default function BoardCanvas({
   onLoaded,
   onError,
   hidden = false,
+  readOnly = false,
 }: BoardCanvasProps): React.ReactNode {
   const assets = usePluginData('excalidraw-assets') as AssetsData;
   const stylesheetHref = useBaseUrl(assets.stylesheet);
@@ -173,6 +174,20 @@ export default function BoardCanvas({
   const apiRef = useRef<ExcalidrawApi | null>(null);
   const appliedRevisionRef = useRef<number | undefined>(revision);
 
+  // 移动端只读查看时，首次打开自动缩小到能看见整块白板。
+  const fittedPathRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!readOnly || !ready || issue) return undefined;
+    if (fittedPathRef.current === path) return undefined;
+    const timer = window.setTimeout(() => {
+      const api = apiRef.current;
+      if (!api) return;
+      fittedPathRef.current = path;
+      api.scrollToContent(undefined, {fitToContent: true, animate: false});
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [readOnly, ready, issue, path]);
+
   useEffect(() => {
     if (!ready || issue) return;
     if (appliedRevisionRef.current === revision) return;
@@ -224,6 +239,7 @@ export default function BoardCanvas({
           key={path}
           langCode="zh-CN"
           theme={theme}
+          viewModeEnabled={readOnly}
           initialData={initialRef.current}
           excalidrawAPI={(api) => {
             apiRef.current = api as unknown as ExcalidrawApi;
@@ -231,6 +247,7 @@ export default function BoardCanvas({
           }}
           onChange={(elements, appState, files) => {
             paintedRef.current = true;
+            if (readOnly) return;
             const sig = changeSignature(elements, files as Record<string, unknown>);
             if (sig === lastSigRef.current) return;
             lastSigRef.current = sig;

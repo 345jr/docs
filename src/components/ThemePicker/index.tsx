@@ -209,7 +209,12 @@ export default function ThemePicker({
 
   const trigger = (
     <Dialog.Trigger
-      className={clsx(styles.trigger, mobile && 'menu__link', mobile && styles.mobileTrigger)}
+      className={clsx(
+        styles.trigger,
+        !mobile && styles.desktopOnly,
+        mobile && 'menu__link',
+        mobile && styles.mobileTrigger,
+      )}
       aria-label="配置主题"
       title="配置主题"
       onClick={mobile ? onClick : undefined}>

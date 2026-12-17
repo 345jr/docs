@@ -67,6 +67,7 @@ export type BoardListProps = {
   activePath: string | null;
   loading: boolean;
   collapsed: boolean;
+  readOnly?: boolean;
   headerStatus?: ReactNode;
   onSelect: (path: string) => void;
   onCreate: () => void;
@@ -93,6 +94,7 @@ export type BoardCanvasProps = {
   onLoaded?: () => void;
   onError?: (message: string) => void;
   hidden?: boolean;
+  readOnly?: boolean;
 };
 
 export type ExcalidrawApi = {

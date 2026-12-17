@@ -48,6 +48,7 @@ TS 6.0 起 `noImplicitAny` 默认开启（与有无 tsconfig 无关），`src/` 
 2. **资源路径必须过 `useBaseUrl`**。相对路径会被解析成「当前页面目录 + 相对路径」，在 `/whiteboard/<文件名>` 下会 404。
 3. **rspack 解析不了 `roughjs/bin/rough`**（无 exports 的扩展名解析差异），`docusaurus.config.js` 里有三条 alias 兜着，删了直接构建失败。
 4. **`onChange` 不等于内容变了**。滚动/选中/hover 都会触发，`BoardCanvas` 里用 `sceneSignature()`（只比 elements + files）过滤，否则刚存完就变脏、无限循环保存。
+5. **移动端只读铁律**。移动端（`max-width: 996px`）白板只允许查看、不允许任何编辑：Excalidraw 必须以 `viewModeEnabled` 只读模式运行，忽略 `onChange`，不产生保存请求；侧栏隐藏新建/重命名/删除/分组管理/拖拽排序等入口（只保留切换白板、搜索、适应画布）。所有写操作（创建、重命名、删除、布局、画布保存）都要在入口和处理器双处拦住。
 
 另外：`useColorMode` 不能在页面顶层调用（SSG 阶段没有 Provider，`docusaurus build` 会抛 `ReactContextError`），只能在 `BrowserOnly` 包住的组件里用。
 

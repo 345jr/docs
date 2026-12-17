@@ -133,6 +133,19 @@ function IconArrow() {
   );
 }
 
+function IconList() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2.5 4h11M2.5 8h11M2.5 12h11"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 const SECTION_PREFIX = 'section:';
 
 type Section = {
@@ -178,7 +191,8 @@ type RowShellProps = {
   active: boolean;
   groups: BoardGroup[];
   handlers: RowHandlers;
-  setNodeRef: (node: HTMLElement | null) => void;
+  readOnly?: boolean;
+  setNodeRef?: (node: HTMLElement | null) => void;
   style?: React.CSSProperties;
   listeners?: Record<string, unknown>;
   dragging?: boolean;
@@ -189,6 +203,7 @@ function RowShell({
   active,
   groups,
   handlers,
+  readOnly = false,
   setNodeRef,
   style,
   listeners,
@@ -197,6 +212,26 @@ function RowShell({
   const groupId = groupOf(board);
   const inFeatured = groupId === FEATURED_GROUP_ID;
   const customGroups = groups.filter((g) => g.id !== FEATURED_GROUP_ID);
+  const rowContent = (
+    <div className={clsx(styles.row, active && styles.rowActive)}>
+      <button
+        type="button"
+        className={clsx('menu__link', active && 'menu__link--active')}
+        onClick={() => handlers.onSelect(board)}
+        title={board.path}
+        aria-current={active ? 'page' : undefined}>
+        <span className={styles.rowTitle}>{board.title}</span>
+        <span className={styles.rowMeta}>
+          {formatTime(board.updated_at)}
+          {board.size > 1024 * 1024 ? ` · ${formatBytes(board.size)}` : ''}
+        </span>
+      </button>
+    </div>
+  );
+
+  if (readOnly) {
+    return <li className="menu__list-item">{rowContent}</li>;
+  }
 
   return (
     <li
@@ -206,20 +241,7 @@ function RowShell({
       {...listeners}>
       <ContextMenu.Root>
         <ContextMenu.Trigger className={styles.rowTrigger}>
-          <div className={clsx(styles.row, active && styles.rowActive)}>
-            <button
-              type="button"
-              className={clsx('menu__link', active && 'menu__link--active')}
-              onClick={() => handlers.onSelect(board)}
-              title={board.path}
-              aria-current={active ? 'page' : undefined}>
-              <span className={styles.rowTitle}>{board.title}</span>
-              <span className={styles.rowMeta}>
-                {formatTime(board.updated_at)}
-                {board.size > 1024 * 1024 ? ` · ${formatBytes(board.size)}` : ''}
-              </span>
-            </button>
-          </div>
+          {rowContent}
         </ContextMenu.Trigger>
 
         <ContextMenu.Portal>
@@ -341,6 +363,7 @@ type SectionProps = {
   activePath: string | null;
   groups: BoardGroup[];
   handlers: RowHandlers;
+  readOnly: boolean;
   ready: boolean;
   dragging: boolean;
   showDivider: boolean;
@@ -351,6 +374,7 @@ function BoardSection({
   activePath,
   groups,
   handlers,
+  readOnly,
   ready,
   dragging,
   showDivider,
@@ -363,6 +387,9 @@ function BoardSection({
       groups,
       handlers,
     };
+    if (readOnly) {
+      return <RowShell key={board.path} {...rowProps} readOnly />;
+    }
     return section.id ? (
       <SortableBoardRow key={board.path} {...rowProps} />
     ) : (
@@ -420,6 +447,7 @@ export default function BoardList({
   activePath,
   loading,
   collapsed,
+  readOnly = false,
   headerStatus,
   onSelect,
   onCreate,
@@ -573,22 +601,28 @@ export default function BoardList({
   };
 
   return (
-    <aside className={clsx(styles.sidebar, collapsed && styles.sidebarCollapsed)}>
+    <>
+      <aside className={clsx(styles.sidebar, collapsed && styles.sidebarCollapsed)}>
       <div className={styles.sidebarInner}>
         <div className={styles.sidebarHead}>
-          <span className={styles.sidebarTitle}>白板</span>
+          <div className={styles.sidebarTitleWrap}>
+            <span className={styles.sidebarTitle}>白板</span>
+            {readOnly ? <span className={styles.readOnlyBadge}>仅查看</span> : null}
+          </div>
           {headerStatus ? (
             <div className={styles.sidebarStatus}>{headerStatus}</div>
           ) : null}
           <div className={styles.sidebarActions}>
-            <button
-              type="button"
-              className={styles.iconBtn}
-              onClick={() => setManagerOpen(true)}
-              title="管理分组"
-              aria-label="管理分组">
-              <GroupIcon icon="folder" size={16} />
-            </button>
+            {!readOnly ? (
+              <button
+                type="button"
+                className={styles.iconBtn}
+                onClick={() => setManagerOpen(true)}
+                title="管理分组"
+                aria-label="管理分组">
+                <GroupIcon icon="folder" size={16} />
+              </button>
+            ) : null}
             <button
               type="button"
               className={styles.iconBtn}
@@ -598,14 +632,16 @@ export default function BoardList({
               aria-label="适应画布">
               <IconFit />
             </button>
-            <button
-              type="button"
-              className={styles.iconBtn}
-              onClick={onCreate}
-              title="新建白板"
-              aria-label="新建白板">
-              <IconPlus />
-            </button>
+            {!readOnly ? (
+              <button
+                type="button"
+                className={styles.iconBtn}
+                onClick={onCreate}
+                title="新建白板"
+                aria-label="新建白板">
+                <IconPlus />
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -626,7 +662,9 @@ export default function BoardList({
             <p className={styles.placeholder}>
               {boards && boards.length > 0
                 ? '没有匹配的白板。'
-                : '还没有白板。点右上角 + 新建一块。'}
+                : readOnly
+                  ? '还没有白板。'
+                  : '还没有白板。点右上角 + 新建一块。'}
             </p>
           ) : (
             <DndContext
@@ -643,6 +681,7 @@ export default function BoardList({
                   activePath={activePath}
                   groups={groups}
                   handlers={handlers}
+                  readOnly={readOnly}
                   ready={readyOnce}
                   dragging={dragPath !== null}
                   showDivider={index > 0}
@@ -683,16 +722,42 @@ export default function BoardList({
         </button>
       )}
 
-      <GroupManagerModal
-        open={managerOpen}
-        groups={groups}
-        counts={counts}
-        onCancel={() => setManagerOpen(false)}
-        onSave={(next) => {
-          setManagerOpen(false);
-          onLayoutChange(buildLayout(next, boards || []));
-        }}
-      />
-    </aside>
+      {!readOnly ? (
+        <GroupManagerModal
+          open={managerOpen}
+          groups={groups}
+          counts={counts}
+          onCancel={() => setManagerOpen(false)}
+          onSave={(next) => {
+            setManagerOpen(false);
+            onLayoutChange(buildLayout(next, boards || []));
+          }}
+        />
+      ) : null}
+      </aside>
+
+      {collapsed ? (
+        <div className={styles.mobileFabGroup}>
+          <button
+            type="button"
+            className={styles.mobileFab}
+            onClick={onToggleCollapse}
+            title="展开白板列表"
+            aria-label="展开白板列表">
+            <IconList />
+            <span>白板列表</span>
+          </button>
+          <button
+            type="button"
+            className={styles.mobileFab}
+            onClick={onFit}
+            disabled={!activePath}
+            title="适应画布"
+            aria-label="适应画布">
+            <IconFit />
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }

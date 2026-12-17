@@ -316,6 +316,8 @@ export default function WhiteboardPage(): React.ReactNode {
   const [canvasLoaded, setCanvasLoaded] = useState(false);
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [syncTick, setSyncTick] = useState(0);
+  const [isMobile, setIsMobile] = useState(false);
+  const mobileRef = useRef(false);
 
   const reportCanvasError = useCallback((message: string) => {
     setCanvasError(message);
@@ -373,7 +375,16 @@ export default function WhiteboardPage(): React.ReactNode {
   useEffect(() => {
     setMounted(true);
     setToken(getToken());
-    if (window.matchMedia('(max-width: 996px)').matches) setCollapsed(true);
+    const mq = window.matchMedia('(max-width: 996px)');
+    const sync = () => {
+      const mobile = mq.matches;
+      mobileRef.current = mobile;
+      setIsMobile(mobile);
+      if (mobile) setCollapsed(true);
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
 
   useEffect(() => {
@@ -528,6 +539,8 @@ export default function WhiteboardPage(): React.ReactNode {
 
   const handleCanvasChange = useCallback(
     (change: CanvasChange) => {
+      // 移动端只读查看，禁止写入本地待保存队列
+      if (mobileRef.current) return;
       const cur = currentRef.current;
       if (!cur) return;
       const expected = expectedSigRef.current;
@@ -848,7 +861,7 @@ export default function WhiteboardPage(): React.ReactNode {
           content,
         });
         setSavedAt(null);
-        if (window.matchMedia('(max-width: 996px)').matches) setCollapsed(true);
+        if (mobileRef.current) setCollapsed(true);
       } catch (err) {
         toast.error(errMsg(err));
         void reloadList();
@@ -942,6 +955,7 @@ export default function WhiteboardPage(): React.ReactNode {
 
   const handleCreate = useCallback(
     async (title: string) => {
+      if (mobileRef.current) return;
       setDialogBusy(true);
       try {
         const path = titleToPath(title);
@@ -991,6 +1005,7 @@ export default function WhiteboardPage(): React.ReactNode {
 
   const handleRename = useCallback(
     async (title: string) => {
+      if (mobileRef.current) return;
       const target = dialog?.mode === 'rename' ? dialog.board : null;
       if (!target) return;
       setDialogBusy(true);
@@ -1029,6 +1044,7 @@ export default function WhiteboardPage(): React.ReactNode {
   );
 
   const handleDelete = useCallback(async () => {
+    if (mobileRef.current) return;
     const board = deleteTarget;
     if (!board) return;
     setDeleteBusy(true);
@@ -1063,6 +1079,7 @@ export default function WhiteboardPage(): React.ReactNode {
 
   const handleLayoutChange = useCallback(
     async (layout: BoardLayout) => {
+      if (mobileRef.current) return;
       applyLayout(layout);
       try {
         applyLayout(await saveBoardLayout(layout));
@@ -1128,6 +1145,7 @@ export default function WhiteboardPage(): React.ReactNode {
               activePath={current?.path ?? null}
               loading={loadingList}
               collapsed={collapsed}
+              readOnly={isMobile}
               onSelect={(p) => void openBoard(p)}
               onCreate={() => setDialog({mode: 'create'})}
               onFit={() => {
@@ -1138,15 +1156,17 @@ export default function WhiteboardPage(): React.ReactNode {
               onLayoutChange={(layout) => void handleLayoutChange(layout)}
               onToggleCollapse={() => setCollapsed((v) => !v)}
               headerStatus={
-                <SaveIndicator
-                  status={status}
-                  savedAt={savedAt}
-                  onRetry={() => {
-                    setStatus('dirty');
-                    void flush({force: true});
-                  }}
-                  onReload={() => void handleReload()}
-                />
+                isMobile ? undefined : (
+                  <SaveIndicator
+                    status={status}
+                    savedAt={savedAt}
+                    onRetry={() => {
+                      setStatus('dirty');
+                      void flush({force: true});
+                    }}
+                    onReload={() => void handleReload()}
+                  />
+                )
               }
             />
 
@@ -1167,6 +1187,7 @@ export default function WhiteboardPage(): React.ReactNode {
                           onLoaded={() => setCanvasLoaded(true)}
                           onError={reportCanvasError}
                           hidden={canvasHidden}
+                          readOnly={isMobile}
                         />
                       </Suspense>
                     )}
@@ -1181,16 +1202,22 @@ export default function WhiteboardPage(): React.ReactNode {
                   <div className={styles.emptyState}>
                     <p className={styles.emptyTitle}>还没有打开白板</p>
                     <p>
-                      {boards && boards.length > 0
-                        ? '从左侧选择一块，或新建一块空白白板。'
-                        : '点左上角的 + 开始第一块白板。'}
+                      {isMobile
+                        ? boards && boards.length > 0
+                          ? '点左上角「白板列表」选择一块查看。'
+                          : '还没有白板，请在电脑端新建。'
+                        : boards && boards.length > 0
+                          ? '从左侧选择一块，或新建一块空白白板。'
+                          : '点左上角的 + 开始第一块白板。'}
                     </p>
-                    <button
-                      type="button"
-                      className={styles.emptyAction}
-                      onClick={() => setDialog({mode: 'create'})}>
-                      新建白板
-                    </button>
+                    {!isMobile ? (
+                      <button
+                        type="button"
+                        className={styles.emptyAction}
+                        onClick={() => setDialog({mode: 'create'})}>
+                        新建白板
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
 
