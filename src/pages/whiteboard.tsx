@@ -208,6 +208,92 @@ function NameDialog({
   );
 }
 
+type DeleteBoardDialogProps = {
+  open: boolean;
+  title: string;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+function DeleteBoardDialog({
+  open,
+  title,
+  busy,
+  onCancel,
+  onConfirm,
+}: DeleteBoardDialogProps): React.ReactNode {
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next: boolean) => {
+        if (!next && !busy) onCancel();
+      }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className={boardStyles.modalBackdrop} />
+        <Dialog.Popup
+          className={`${boardStyles.modal} ${boardStyles.confirmModal}`}
+          aria-label="删除白板">
+          <div className={boardStyles.confirmHeader}>
+            <span className={boardStyles.confirmIcon} aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round">
+                <path d="M4 7h16" />
+                <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                <path d="M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12" />
+                <path d="M10 11v5M14 11v5" />
+              </svg>
+            </span>
+            <div className={boardStyles.confirmHeading}>
+              <Dialog.Title className={boardStyles.confirmTitle} render={<h3 />}>
+                删除白板？
+              </Dialog.Title>
+              <p className={boardStyles.confirmSubtitle}>此操作不可撤销</p>
+            </div>
+            <Dialog.Close
+              className={boardStyles.modalClose}
+              title="关闭（Esc）"
+              disabled={busy}>
+              ×
+            </Dialog.Close>
+          </div>
+
+          <div className={boardStyles.confirmBody}>
+            <p className={boardStyles.confirmText}>
+              将永久删除「
+              <strong className={boardStyles.confirmName}>{title}</strong>
+              」以及里面的全部内容，无法恢复。
+            </p>
+          </div>
+
+          <div className={boardStyles.confirmFooter}>
+            <button
+              type="button"
+              className={boardStyles.btn}
+              onClick={onCancel}
+              disabled={busy}
+              autoFocus>
+              取消
+            </button>
+            <button
+              type="button"
+              className={`${boardStyles.btn} ${boardStyles.btnDanger}`}
+              onClick={onConfirm}
+              disabled={busy}>
+              {busy ? '删除中…' : '删除白板'}
+            </button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 export default function WhiteboardPage(): React.ReactNode {
   const location = useLocation();
 
@@ -225,6 +311,8 @@ export default function WhiteboardPage(): React.ReactNode {
     {mode: 'create'} | {mode: 'rename'; board: BoardSummary} | null
   >(null);
   const [dialogBusy, setDialogBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<BoardSummary | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [canvasLoaded, setCanvasLoaded] = useState(false);
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [syncTick, setSyncTick] = useState(0);
@@ -238,6 +326,9 @@ export default function WhiteboardPage(): React.ReactNode {
   >(null);
   if (dialog) lastDialogRef.current = dialog;
   const shownDialog = dialog ?? lastDialogRef.current;
+  const lastDeleteRef = useRef<BoardSummary | null>(null);
+  if (deleteTarget) lastDeleteRef.current = deleteTarget;
+  const shownDelete = deleteTarget ?? lastDeleteRef.current;
 
   const pendingRef = useRef<{change: CanvasChange; title: string} | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -937,30 +1028,32 @@ export default function WhiteboardPage(): React.ReactNode {
     [dialog, reloadList],
   );
 
-  const handleDelete = useCallback(
-    async (board: BoardSummary) => {
-      if (!window.confirm(`删除白板「${board.title}」？此操作不可撤销。`)) return;
-      try {
-        await deleteBoard(board.path);
-        listEpochRef.current += 1;
-        setBoards((list) => (list || []).filter((b) => b.path !== board.path));
-        if (currentRef.current?.path === board.path) {
-          pendingRef.current = null;
-          baselineRef.current = null;
-          lastPushedRef.current = null;
-          replacePath('/whiteboard');
-          setCurrentSlug('');
-          setCurrent(null);
-          setStatus('idle');
-        }
-        void reloadList();
-        toast.success('已删除');
-      } catch (err) {
-        toast.error(errMsg(err));
+  const handleDelete = useCallback(async () => {
+    const board = deleteTarget;
+    if (!board) return;
+    setDeleteBusy(true);
+    try {
+      await deleteBoard(board.path);
+      listEpochRef.current += 1;
+      setBoards((list) => (list || []).filter((b) => b.path !== board.path));
+      if (currentRef.current?.path === board.path) {
+        pendingRef.current = null;
+        baselineRef.current = null;
+        lastPushedRef.current = null;
+        replacePath('/whiteboard');
+        setCurrentSlug('');
+        setCurrent(null);
+        setStatus('idle');
       }
-    },
-    [replacePath, reloadList],
-  );
+      setDeleteTarget(null);
+      void reloadList();
+      toast.success('已删除');
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [deleteTarget, replacePath, reloadList]);
 
   const applyLayout = useCallback((layout: BoardLayout) => {
     listEpochRef.current += 1;
@@ -1041,7 +1134,7 @@ export default function WhiteboardPage(): React.ReactNode {
                 apiRef.current?.scrollToContent(undefined, {fitToContent: true});
               }}
               onRename={(b) => setDialog({mode: 'rename', board: b})}
-              onDelete={(b) => void handleDelete(b)}
+              onDelete={(b) => setDeleteTarget(b)}
               onLayoutChange={(layout) => void handleLayoutChange(layout)}
               onToggleCollapse={() => setCollapsed((v) => !v)}
               headerStatus={
@@ -1131,6 +1224,15 @@ export default function WhiteboardPage(): React.ReactNode {
               if (dialog?.mode === 'rename') void handleRename(title);
               else void handleCreate(title);
             }}
+          />
+          <DeleteBoardDialog
+            open={deleteTarget !== null}
+            title={shownDelete?.title ?? ''}
+            busy={deleteBusy}
+            onCancel={() => {
+              if (!deleteBusy) setDeleteTarget(null);
+            }}
+            onConfirm={() => void handleDelete()}
           />
         </div>
       )}

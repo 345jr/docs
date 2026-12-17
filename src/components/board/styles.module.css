@@ -654,6 +654,92 @@
   border-color: var(--ifm-color-primary-dark);
 }
 
+.btnDanger,
+.btnDanger:hover {
+  color: #fff;
+  background: var(--ifm-color-danger);
+  border-color: var(--ifm-color-danger);
+}
+
+.btnDanger:not(:disabled):hover {
+  background: var(--ifm-color-danger-dark);
+  border-color: var(--ifm-color-danger-dark);
+}
+
+.confirmModal {
+  width: min(430px, calc(100vw - 2rem));
+  overflow: hidden;
+}
+
+.confirmHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding: 1.2rem 1.1rem 0 1.25rem;
+}
+
+.confirmIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: var(--ifm-color-danger);
+  background: color-mix(in srgb, var(--ifm-color-danger) 12%, transparent);
+}
+
+.confirmIcon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.confirmHeading {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.05rem;
+}
+
+.confirmTitle {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.confirmSubtitle {
+  margin: 0.1rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.confirmBody {
+  padding: 0.8rem 1.25rem 1.15rem;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.7;
+  color: var(--ifm-color-emphasis-800);
+  overflow-wrap: anywhere;
+}
+
+.confirmName {
+  font-weight: 600;
+  color: var(--ifm-font-color-base);
+}
+
+.confirmFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.8rem 1.25rem 1rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+  background: color-mix(in srgb, var(--ifm-color-emphasis-100) 45%, transparent);
+}
+
 .modalWide {
   width: min(520px, calc(100vw - 2rem));
   max-height: min(80vh, 640px);
