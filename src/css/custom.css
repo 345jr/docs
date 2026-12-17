@@ -44,3 +44,10 @@
 .main-wrapper main :is(code, pre, pre *) {
   font-family: var(--ifm-font-family-monospace);
 }
+
+/* 首页移动端内容较长，顶栏不吸顶，避免滚动时遮住轮播和文案 */
+@media screen and (max-width: 996px) {
+  #__docusaurus:has(.home-wrapper) .navbar {
+    position: relative;
+  }
+}

@@ -37,6 +37,7 @@ export default function Home(): React.ReactNode {
   return (
     <Layout
       title={siteConfig.title}
+      wrapperClassName="home-wrapper"
       description="Lopop 的个人知识库：写作、沉淀与分享，让知识像四叶草一样生长。">
       <Component />
     </Layout>
