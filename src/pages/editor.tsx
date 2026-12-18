@@ -525,9 +525,11 @@ function Login({onLogin}: LoginProps) {
       title="在线编辑"
       onSubmit={async (key) => {
         const {token} = await api('/unlock', {method: 'POST', body: {key}});
-        sessionStorage.setItem('docs-editor-token', token);
-        onLogin(token);
-        toast.success('已进入');
+        return () => {
+          sessionStorage.setItem('docs-editor-token', token);
+          onLogin(token);
+          toast.success('已进入');
+        };
       }}
     />
   );
