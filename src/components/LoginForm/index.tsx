@@ -31,7 +31,7 @@ function usePrefersReducedMotion(): boolean {
 
 export default function LoginForm({
   title,
-  hint = '输入访问密钥以继续',
+  hint = '冰冷宇宙',
   submitLabel = '进入',
   onSubmit,
 }: LoginFormProps): React.ReactNode {
@@ -212,12 +212,12 @@ export default function LoginForm({
 
       <div ref={columnRef} className={styles.login}>
         <header className={styles.head}>
-          <h1 className={styles.title}>冰冷宇宙</h1>
+          <h1 className={styles.title}>访问密钥</h1>
           {hint ? <p className={styles.hint}>{hint}</p> : null}
+          <p className={styles.quote}>在沉默的宇宙里，追问是我们留下的回声。</p>
         </header>
 
         <form className={styles.form} onSubmit={submit} noValidate aria-label={title}>
-          <label className={styles.label} htmlFor="login-access-key">访问密钥</label>
           <div className={styles.fieldWrap}>
             <div
               className={`${styles.field} ${error ? styles.fieldError : ''}`}
@@ -229,6 +229,7 @@ export default function LoginForm({
                 ref={inputRef}
                 id="login-access-key"
                 className={styles.input}
+                aria-label="访问密钥"
                 type={visible ? 'text' : 'password'}
                 value={key}
                 onChange={(event) => {
