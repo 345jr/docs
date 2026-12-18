@@ -1,5 +1,13 @@
 // @ts-expect-error -- three@0.187.0 ships no TypeScript declarations.
 import * as THREE from 'three';
+// @ts-expect-error -- three addons ship no TypeScript declarations.
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+// @ts-expect-error -- three addons ship no TypeScript declarations.
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+// @ts-expect-error -- three addons ship no TypeScript declarations.
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+// @ts-expect-error -- three addons ship no TypeScript declarations.
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /**
  * Cold Universe — an entirely procedural, real-time WebGL scene.
@@ -33,10 +41,9 @@ const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 const TILT_RAD = 15 * DEG;
 const SPIN_PERIOD_SEC = 280;
-const RING_PERIOD_SEC = 300;
 const CAMERA_FOV = 30;
 const SUCCESS_MS = 900;
-const LIGHT_DIR_WORLD = new THREE.Vector3(-0.74, 0.34, 0.46).normalize();
+const LIGHT_DIR_WORLD = new THREE.Vector3(-0.82, 0.4, 0.2).normalize();
 const CLEAR_COLOR = 0x020409;
 
 type Vec3 = {x: number; y: number; z: number};
@@ -236,21 +243,21 @@ const MOUNTAIN_BELTS: MountainBelt[] = [
   {
     from: -1.26,
     to: 1.14,
-    width: 0.27,
+    width: 0.46,
     strength: 1,
     lat: (lon) => 0.12 - 0.52 * lon - 0.16 * Math.sin(2.25 * lon + 0.4) - 0.07 * Math.sin(5.1 * lon + 0.2),
   },
   {
     from: 0.15,
     to: 1.15,
-    width: 0.21,
+    width: 0.37,
     strength: 0.86,
     lat: (lon) => 0.02 + 0.76 * (lon - 0.15) + 0.07 * Math.sin(5.5 * lon + 0.6),
   },
   {
     from: -1.45,
     to: -0.48,
-    width: 0.18,
+    width: 0.31,
     strength: 0.78,
     lat: (lon) => 0.12 - 0.75 * (lon + 1.45) + 0.1 * Math.sin(5.2 * lon),
   },
@@ -282,7 +289,7 @@ function mountainField(noise: Simplex3D, p: Vec3, lon: number, lat: number): Mou
     p.x * 3.35 + warp * 0.3 + 0.4,
     p.y * 3.35 - warp * 0.22 + 1.1,
     p.z * 3.35 + warp * 0.18 - 0.6,
-    4,
+    3,
   );
   const cluster = 0.55 + 0.45 * (0.5 + 0.5 * noise.noise(
     p.x * 4.4 + 8.7,
@@ -298,19 +305,26 @@ const MAIN_LON_MIN = -1.58;
 const MAIN_LON_MAX = 1.58;
 
 function mainLat(lon: number): number {
-  return -0.1 + 0.17 * Math.sin(2.3 * lon + 0.9) + 0.07 * Math.sin(5.2 * lon + 0.3);
+  return -0.08 + 0.15 * Math.sin(2.2 * lon + 0.9) + 0.055 * Math.sin(4.8 * lon + 0.3) +
+    0.022 * Math.sin(10.4 * lon + 1.2);
 }
 
 function mainWidth(lon: number): number {
-  return 0.048 + 0.026 * (0.5 + 0.5 * Math.sin(2.7 * lon + 0.2)) + 0.008 * Math.sin(7.1 * lon);
+  return Math.max(
+    0.02,
+    0.044 + 0.018 * (0.5 + 0.5 * Math.sin(2.7 * lon + 0.2)) + 0.01 * Math.sin(7.1 * lon + 0.5),
+  );
 }
 
 function mainDepth(lon: number): number {
-  return 0.05 + 0.024 * (0.5 + 0.5 * Math.sin(2.2 * lon + 0.6));
+  return 0.048 + 0.025 * (0.5 + 0.5 * Math.sin(2.2 * lon + 0.6)) + 0.012 * Math.sin(5.1 * lon + 1.1);
 }
 
 function mainWeight(lon: number): number {
-  return smoothstep(MAIN_LON_MIN, -1.1, lon) * (1 - smoothstep(1.1, MAIN_LON_MAX, lon));
+  const ends = smoothstep(MAIN_LON_MIN, -1.16, lon) * (1 - smoothstep(1.12, MAIN_LON_MAX, lon));
+  // A collapsed stretch near the middle breaks the clean continuous seam look.
+  const pinch = 1 - 0.82 * Math.exp(-Math.pow((lon - 0.36) / 0.085, 2));
+  return ends * pinch;
 }
 
 interface CanyonBranchDef {
@@ -328,10 +342,10 @@ interface CanyonBranch extends CanyonBranchDef {
 }
 
 const BRANCH_DEFS: CanyonBranchDef[] = [
-  {startLon: -0.68, endLon: -1.04, endLat: 0.42, width: 0.046, depth: 0.044, curve: 0.075, phase: 0.4},
-  {startLon: 0.1, endLon: 0.43, endLat: -0.54, width: 0.042, depth: 0.042, curve: -0.065, phase: 1.1},
-  {startLon: 0.62, endLon: 1.01, endLat: 0.35, width: 0.045, depth: 0.043, curve: 0.07, phase: 2},
-  {startLon: -0.26, endLon: -0.48, endLat: -0.58, width: 0.034, depth: 0.034, curve: 0.045, phase: 0.7},
+  {startLon: -0.68, endLon: -1.04, endLat: 0.42, width: 0.033, depth: 0.04, curve: 0.075, phase: 0.4},
+  {startLon: 0.1, endLon: 0.43, endLat: -0.54, width: 0.03, depth: 0.036, curve: -0.065, phase: 1.1},
+  {startLon: 0.62, endLon: 1.01, endLat: 0.35, width: 0.031, depth: 0.037, curve: 0.07, phase: 2},
+  {startLon: -0.26, endLon: -0.48, endLat: -0.58, width: 0.026, depth: 0.03, curve: 0.045, phase: 0.7},
 ];
 
 const CANYON_BRANCHES: CanyonBranch[] = BRANCH_DEFS.map((def) => ({
@@ -360,7 +374,7 @@ function canyonProfile(t: number): Profile {
   return {field: Math.max(field, rim * 0.28), floor, rim};
 }
 
-function canyonField(lon: number, lat: number): CanyonSample {
+function canyonField(noise: Simplex3D, p: Vec3, lon: number, lat: number): CanyonSample {
   let field = 0;
   let floor = 0;
   let rim = 0;
@@ -368,7 +382,12 @@ function canyonField(lon: number, lat: number): CanyonSample {
 
   const mainW = mainWeight(lon);
   if (mainW > 0) {
-    const t = Math.abs(lat - mainLat(lon)) / mainWidth(lon);
+    const warpA = noise.noise(p.x * 4.1 + 1.3, p.y * 4.1 - 2.2, p.z * 4.1 + 0.7);
+    const warpB = noise.noise(p.x * 10.7 - 0.4, p.y * 10.7 + 3.3, p.z * 10.7 - 1.6);
+    const center = mainLat(lon) + 0.06 * warpA + 0.022 * warpB;
+    const widthVar = 0.68 + 0.34 * (0.5 + 0.5 * warpA) + 0.12 * warpB;
+    const width = Math.max(0.014, mainWidth(lon) * widthVar);
+    const t = Math.abs(lat - center) / width;
     if (t < 1.46) {
       const pr = canyonProfile(t);
       const depth = mainDepth(lon) * mainW;
@@ -383,10 +402,12 @@ function canyonField(lon: number, lat: number): CanyonSample {
     const s = (lat - branch.startLat) / (branch.endLat - branch.startLat);
     if (s <= 0 || s >= 1) continue;
     const taper = Math.pow(Math.sin(Math.PI * s), 0.45);
-    const width = branch.width * taper;
+    const bend = noise.noise(p.x * 5.3 + branch.phase, p.y * 5.3 - 1.7, p.z * 5.3 + 2.4);
+    const width = branch.width * taper * (0.75 + 0.25 * (0.5 + 0.5 * bend));
     if (width < 0.0005) continue;
     const centerLon = branch.startLon + (branch.endLon - branch.startLon) * s +
-      branch.curve * Math.sin(Math.PI * s) * Math.sin(s * 2.3 + branch.phase);
+      branch.curve * Math.sin(Math.PI * s) * Math.sin(s * 2.3 + branch.phase) +
+      bend * 0.018 * Math.sin(Math.PI * s);
     const t = Math.abs((lon - centerLon) * Math.cos(lat)) / width;
     if (t >= 1.46) continue;
     const pr = canyonProfile(t);
@@ -478,7 +499,7 @@ interface TerrainSample {
 function sampleTerrain(noise: Simplex3D, p: Vec3, lon: number, lat: number): TerrainSample {
   const base = 0.0055 * noise.fbm(p.x * 1.75 + 11.3, p.y * 1.75 - 4.1, p.z * 1.75 + 7.2, 3) + 0.0025;
   const mountain = mountainField(noise, p, lon, lat);
-  const canyon = canyonField(lon, lat);
+  const canyon = canyonField(noise, p, lon, lat);
   const crater = craterField(p);
   const polar = smoothstep(0.72, 1.2, Math.abs(lat));
 
@@ -640,60 +661,75 @@ const PLANET_FRAGMENT = /* glsl */ `
     // ---------------------------------------------------------------------
     // Material selection: flat ice, dark rock, frozen lake, canyon strata.
     // ---------------------------------------------------------------------
-    float rockField = clamp(vRock + (mid - 0.5) * 0.26 + (fine - 0.5) * 0.08, 0.0, 1.0);
-    float rock = smoothstep(0.38, 0.62, rockField);
+    float rockField = clamp(vRock + (macro - 0.5) * 0.1 + (mid - 0.5) * 0.05, 0.0, 1.0);
+    float rock = smoothstep(0.15, 0.68, rockField);
 
-    vec3 snowCol = vec3(0.5, 0.59, 0.68);
-    vec3 icePale = vec3(0.17, 0.27, 0.37);
-    vec3 iceBlue = vec3(0.055, 0.12, 0.2);
-    vec3 deepBlue = vec3(0.008, 0.035, 0.07);
-    vec3 lakeCol = vec3(0.012, 0.055, 0.1);
-    vec3 rockDark = vec3(0.012, 0.018, 0.028);
-    vec3 rockLight = vec3(0.075, 0.095, 0.12);
+    // Low-saturation, cold photographic palette.  Values are linear; the
+    // OutputPass applies ACES and sRGB once for the whole frame.
+    vec3 snowCol = vec3(0.37, 0.43, 0.5);
+    vec3 icePale = vec3(0.19, 0.24, 0.3);
+    vec3 iceBlue = vec3(0.068, 0.098, 0.138);
+    vec3 deepBlue = vec3(0.014, 0.026, 0.043);
+    vec3 lakeCol = vec3(0.055, 0.075, 0.098);
+    vec3 rockDark = vec3(0.043, 0.057, 0.077);
+    vec3 rockLight = vec3(0.16, 0.197, 0.24);
 
-    float iceMix = m01 * 0.56 + mid * 0.24 + wind * 0.2;
+    float iceMix = m01 * 0.58 + mid * 0.26 + wind * 0.16;
     vec3 iceCol = mix(iceBlue, icePale, smoothstep(0.25, 0.64, iceMix));
-    float snowAmount = smoothstep(0.55, 0.82, 0.5 * mid + 0.3 * wind + 0.2 * m01 + 0.28 * polar);
-    iceCol = mix(iceCol, snowCol, snowAmount);
-    iceCol = mix(iceCol, snowCol, 0.22 * smoothstep(0.62, 0.9, wind));
-    iceCol *= 0.9 + 0.2 * wind;
+    float snowAmount = smoothstep(0.42, 0.7, 0.48 * mid + 0.22 * wind + 0.18 * m01 + 0.28 * polar);
+    iceCol = mix(iceCol, snowCol, snowAmount * 0.92);
+    float drift = smoothstep(0.48, 0.72, wind);
+    float blueWindow = smoothstep(0.46, 0.24, wind);
+    iceCol = mix(iceCol, snowCol, 0.3 * drift);
+    iceCol = mix(iceCol, iceBlue, 0.16 * blueWindow * (1.0 - snowAmount));
+    // Thick, clean polar ice caps read as the coldest, whitest part of the
+    // globe and give the planet a clear north-south axis.
+    iceCol = mix(iceCol, snowCol, smoothstep(0.62, 0.96, abs(lat)) * 0.62);
+    float frost = 0.55 * mid + 0.45 * fine;
+    iceCol *= (0.92 + 0.15 * wind) * (0.9 + 0.2 * frost);
 
-    // Rock: large-scale mottling so ridges read as hard grey-blue stone.
-    float rockLum = 0.55 * vnoise(p * 7.0 + vec3(11.0, 3.2, 5.8))
-                  + 0.45 * vnoise(p * 21.0 + vec3(2.1, 9.4, 1.3));
-    vec3 rockCol = mix(rockDark, rockLight, smoothstep(0.25, 0.8, rockLum));
-    rockCol *= 0.82 + 0.36 * vnoise(p * 72.0 + vec3(9.2, 1.8, 4.4));
+    // Rock: blue-grey stone with broad, soft mottling (no fine black speckle).
+    float rockLum = 0.62 * vnoise(p * 6.4 + vec3(11.0, 3.2, 5.8))
+                  + 0.38 * vnoise(p * 15.0 + vec3(2.1, 9.4, 1.3));
+    vec3 rockCol = mix(rockDark, rockLight, smoothstep(0.24, 0.8, rockLum));
+    rockCol *= 0.82 + 0.36 * m01;
+    rockCol *= 0.95 + 0.1 * vnoise(p * 60.0 + vec3(9.2, 1.8, 4.4));
     float strata = 0.5 + 0.5 * sin(
-      (vLocalPos.y + 0.07 * sin(p.x * 12.0 + p.z * 4.0)) * 105.0
-      + vnoise(p * 18.0 + vec3(1.2, 3.4, 5.6)) * 4.0
+      (vLocalPos.y + 0.055 * sin(p.x * 8.0 + p.z * 3.0)) * 58.0
+      + vnoise(p * 14.0 + vec3(1.2, 3.4, 5.6)) * 5.0
     );
-    rockCol *= mix(0.72, 1.22, m01);
 
     vec3 albedo = mix(iceCol, rockCol, rock);
 
     // Exposed icy rim and layered wall material around the canyon.
     float rimBand = smoothstep(0.015, 0.2, vCanyon) * (1.0 - smoothstep(0.2, 0.6, vCanyon));
-    albedo = mix(albedo, vec3(0.36, 0.5, 0.62), rimBand * 0.36);
+    albedo = mix(albedo, vec3(0.25, 0.33, 0.42), rimBand * 0.24);
     float floorMask = smoothstep(0.38, 0.92, vCanyonFloor);
-    albedo = mix(albedo, deepBlue, floorMask * 0.86);
+    albedo = mix(albedo, deepBlue, floorMask * 0.88);
     float wallMask = smoothstep(0.08, 0.36, vCanyon) * (1.0 - floorMask);
-    albedo = mix(albedo, rockCol * (0.62 + 0.46 * strata), wallMask * 0.5);
+    albedo = mix(albedo, rockCol * (0.66 + 0.42 * strata), wallMask * 0.68);
 
     // Snow caps on the highest, lit ridges; mostly bare rock remains.
-    float snowCap = smoothstep(0.035, 0.07, vHeight) * smoothstep(0.42, 0.7, mid) * (1.0 - 0.5 * rock);
-    albedo = mix(albedo, snowCol, snowCap * 0.72);
-    albedo = mix(albedo, vec3(0.34, 0.47, 0.58), vCraterRim * 0.22);
+    float snowCap = smoothstep(0.045, 0.075, vHeight) * smoothstep(0.48, 0.72, mid) * (1.0 - 0.45 * rock);
+    albedo = mix(albedo, snowCol, snowCap * 0.76);
+    albedo = mix(albedo, vec3(0.24, 0.31, 0.39), vCraterRim * 0.22);
 
-    // Frozen lakes: smoother, darker blue, and a sharper reflection lobe.
-    albedo = mix(albedo, lakeCol, smoothstep(0.15, 0.85, vLake));
-    albedo = mix(albedo, mix(deepBlue, iceBlue, 0.3), crack * 0.2);
-    albedo *= mix(0.62, 1.0, vAO);
+    // Frozen lakes: desaturated deep blue-grey, with a soft frost rim and a
+    // slightly darker centre rather than a flat sticker-blue fill.
+    float lakeMask = smoothstep(0.16, 0.82, vLake);
+    float lakeShore = smoothstep(0.03, 0.24, vLake) * (1.0 - smoothstep(0.24, 0.58, vLake));
+    albedo = mix(albedo, lakeCol * (0.88 + 0.22 * mid), lakeMask);
+    albedo = mix(albedo, vec3(0.21, 0.26, 0.32), lakeShore * 0.35);
+    albedo = mix(albedo, mix(deepBlue, iceBlue, 0.3), crack * 0.18);
+    albedo *= mix(0.72, 1.0, vAO);
 
     // ---------------------------------------------------------------------
     // Procedural bump: derivative-based perturbation of the view normal.
     // ---------------------------------------------------------------------
     float rockRough = vnoise(p * 58.0 + vec3(-3.0, 5.2, 8.8)) - 0.5;
-    float detailH = 0.55 * wind + 0.3 * mid + 0.15 * fine - 0.1 * crack + rock * rockRough * 0.55;
+    float iceDetail = 0.28 * wind + 0.15 * mid + 0.06 * fine - 0.16 * crack;
+    float rockDetail = 0.45 * rockRough + 0.3 * mid + 0.25 * wind;
+    float detailH = mix(iceDetail, rockDetail, rock);
     vec3 dpdx = dFdx(vViewPos);
     vec3 dpdy = dFdy(vViewPos);
     float dBx = dFdx(detailH);
@@ -709,40 +745,40 @@ const PLANET_FRAGMENT = /* glsl */ `
     // ---------------------------------------------------------------------
     float ndl = dot(N, L);
     float ndv = max(dot(N, V), 0.0);
-    float day = smoothstep(-0.025, 0.028, ndl);
+    float day = smoothstep(-0.04, 0.04, ndl);
     float diffuse = max(ndl, 0.0) * day;
     vec3 sunCol = vec3(0.89, 0.95, 1.0);
 
-    vec3 col = albedo * (vec3(0.004, 0.006, 0.01) + sunCol * diffuse * 2.35);
+    vec3 ambient = vec3(0.03, 0.045, 0.065) * (0.3 + 0.7 * day);
+    vec3 col = albedo * (ambient + sunCol * diffuse * 2.0);
 
-    // Specular: rock is rough and matte; snow/ice is smoother; lakes get the
-    // sharpest glints.  All from the same directional star.
+    // Matte ice: only a broad, low-energy highlight survives; rock is nearly
+    // diffuse, while the frozen lakes keep a soft, wider sheen (never a mirror).
     vec3 H = normalize(L + V);
     float ndh = max(dot(N, H), 0.0);
-    float smoothness = clamp(1.0 - rock * 0.92 - crack * 0.2, 0.0, 1.0);
-    smoothness = mix(smoothness, 1.0, smoothstep(0.2, 0.9, vLake) * 0.8);
-    float gloss = pow(smoothness, 1.5);
-    float specPower = mix(6.0, 240.0, gloss);
-    float specStrength = mix(0.02, 0.58, gloss);
+    float gloss = (1.0 - rock) * mix(0.08, 0.32, lakeMask);
+    float specPower = mix(5.0, 32.0, gloss);
+    float specStrength = mix(0.008, 0.11, gloss);
     float spec = pow(ndh, specPower) * specStrength;
-    spec += pow(ndh, 32.0) * 0.035 * (1.0 - rock);
-    spec += pow(ndh, 170.0) * 0.95 * smoothstep(0.25, 0.9, vLake);
-    col += sunCol * spec * day * 1.25;
+    col += sunCol * spec * day;
+    col += sunCol * pow(ndh, 8.0) * 0.022 * (1.0 - rock) * day;
+    // A tight, low-energy glint on the smoothest frozen lakes only.
+    col += sunCol * pow(ndh, 70.0) * lakeMask * 0.34 * day;
 
     // Faint cold sheen at grazing angles on ice.
-    float fres = pow(1.0 - ndv, 4.0);
-    col += vec3(0.03, 0.06, 0.095) * fres * smoothness * (0.2 + 0.8 * day);
+    float fres = pow(1.0 - ndv, 5.0);
+    col += vec3(0.008, 0.015, 0.024) * fres * (1.0 - rock) * (0.3 + 0.7 * day);
 
     // Crevice glow.  In daylight it is almost invisible; on the night side a
     // restrained blue-cyan line survives.  Success makes it brighten slowly.
     float core = pow(smoothstep(0.58, 0.98, vCanyonFloor), 2.0);
     float night = 1.0 - smoothstep(0.0, 0.34, ndl);
-    float glowBase = core * night * night * 0.035;
-    float glowSuccess = core * uGlowBoost * (0.08 + 0.22 * night);
+    float glowBase = core * night * night * 0.08;
+    float glowSuccess = core * uGlowBoost * (0.1 + 0.25 * night);
     col += vec3(0.075, 0.52, 0.74) * (glowBase + glowSuccess);
 
     // Very subtle brightening at canyon lips to catch the star.
-    col += sunCol * rimBand * 0.025 * diffuse;
+    col += sunCol * rimBand * 0.022 * diffuse;
 
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -773,10 +809,10 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
     vec3 N = normalize(vViewNormal);
     vec3 V = normalize(-vViewPos);
     vec3 L = normalize(uLightDir);
-    float rim = pow(clamp(1.0 - abs(dot(N, V)), 0.0, 1.0), 4.4);
+    float rim = pow(clamp(1.0 - abs(dot(N, V)), 0.0, 1.0), 3.8);
     float day = smoothstep(-0.8, 0.2, dot(N, L));
     float strength = mix(0.17, 1.0, day);
-    vec3 col = vec3(0.3, 0.6, 0.84) * rim * strength * (0.58 + 0.42 * uAtmoBoost);
+    vec3 col = vec3(0.3, 0.56, 0.76) * rim * strength * (0.55 + 0.45 * uAtmoBoost);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -810,9 +846,9 @@ const STAR_FRAGMENT = /* glsl */ `
 
   void main() {
     float d = length(gl_PointCoord - vec2(0.5));
-    float soft = smoothstep(0.5, 0.1, d);
-    soft = soft * soft;
-    gl_FragColor = vec4(vColor * soft, soft * vAlpha);
+    float soft = 1.0 - smoothstep(0.08, 0.5, d);
+    soft = pow(soft, 1.5);
+    gl_FragColor = vec4(vColor, soft * vAlpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -901,6 +937,17 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
   scene.background = new THREE.Color(CLEAR_COLOR);
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 260);
 
+  // HDR render path: ACES + sRGB happen once in OutputPass, after a very light
+  // bloom has taken the edge off the brightest snow and stars.  The composer
+  // is sized in applyLayout() so it always follows the canvas and its DPR.
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.11, 0.35, 0.66);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+  composer.renderTarget1.samples = 4;
+  composer.renderTarget2.samples = 4;
+
   let disposed = false;
   let rafId = 0;
   let lastFrame = 0;
@@ -936,8 +983,8 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
   const spinGroup = new THREE.Group();
   tiltGroup.add(spinGroup);
 
-  const widthSegments = isMobile ? 288 : 576;
-  const heightSegments = isMobile ? 176 : 320;
+  const widthSegments = 1024;
+  const heightSegments = 512;
   const geometry = new THREE.SphereGeometry(1, widthSegments, heightSegments);
   const noise = new Simplex3D(20261218);
 
@@ -978,6 +1025,38 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
   }
   normalAttribute.needsUpdate = true;
 
+  // Soften single-vertex lighting spikes from the finest ridged octave.  The
+  // ridges remain sharp; this only stops one-triangle highlights from reading
+  // as white noise at 1:1.
+  const rowLength = widthSegments + 1;
+  const normalArray = normalAttribute.array as Float32Array;
+  const smoothedNormals = new Float32Array(normalArray);
+  for (let iy = 1; iy < heightSegments; iy += 1) {
+    for (let ix = 0; ix < widthSegments; ix += 1) {
+      const idx = iy * rowLength + ix;
+      const left = iy * rowLength + ((ix - 1 + widthSegments) % widthSegments);
+      const right = iy * rowLength + ((ix + 1) % widthSegments);
+      const up = (iy - 1) * rowLength + ix;
+      const down = (iy + 1) * rowLength + ix;
+      let nx = normalArray[idx * 3] * 0.5 + (normalArray[left * 3] + normalArray[right * 3] + normalArray[up * 3] + normalArray[down * 3]) * 0.125;
+      let ny = normalArray[idx * 3 + 1] * 0.5 + (normalArray[left * 3 + 1] + normalArray[right * 3 + 1] + normalArray[up * 3 + 1] + normalArray[down * 3 + 1]) * 0.125;
+      let nz = normalArray[idx * 3 + 2] * 0.5 + (normalArray[left * 3 + 2] + normalArray[right * 3 + 2] + normalArray[up * 3 + 2] + normalArray[down * 3 + 2]) * 0.125;
+      const length = Math.hypot(nx, ny, nz) || 1;
+      nx /= length;
+      ny /= length;
+      nz /= length;
+      smoothedNormals[idx * 3] = nx;
+      smoothedNormals[idx * 3 + 1] = ny;
+      smoothedNormals[idx * 3 + 2] = nz;
+      const seam = iy * rowLength + widthSegments;
+      smoothedNormals[seam * 3] = nx;
+      smoothedNormals[seam * 3 + 1] = ny;
+      smoothedNormals[seam * 3 + 2] = nz;
+    }
+  }
+  normalArray.set(smoothedNormals);
+  normalAttribute.needsUpdate = true;
+
   const aRock = new Float32Array(vertexCount);
   const aCanyon = new Float32Array(vertexCount);
   const aCanyonFloor = new Float32Array(vertexCount);
@@ -1016,20 +1095,19 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
     lake *= 1 - sample.polar * 0.7;
     lake = clamp01(lake);
 
-    let rock = smoothstep(0.0015, 0.03, slope);
-    const highRock = smoothstep(0.001, 0.012, sample.mountainHeight) * smoothstep(0.1, 0.45, macro01);
-    rock = Math.max(rock, highRock);
-    // Thinner ice at low latitudes leaves broad fields of bare, frost-split
-    // rock between the mountain chains (keeps visible rock near 25–35%).
-    const lowLatRock = smoothstep(0.46, 0.64, macro01) *
-      (1 - smoothstep(0.55, 1.1, Math.abs(Math.asin(clamp(dir.y, -1, 1)))));
-    rock = Math.max(rock, lowLatRock * 0.22);
+    // Rock follows the three mountain systems, but is driven by slope: steep
+    // ridge faces stay bare, gentler high slopes hold snow.  This gives a
+    // coherent snowline instead of dark blobs stamped on the ice.
+    let rock = smoothstep(0.008, 0.038, slope);
+    const beltRock = smoothstep(0.01, 0.22, sample.mountainMask) *
+      smoothstep(0.002, 0.018, slope);
+    rock = Math.max(rock, beltRock);
     rock = Math.max(rock, sample.crater.rim * smoothstep(0.35, 0.65, macro01) * 0.9);
     rock *= 1 - sample.canyon.floor * 0.95;
     rock *= 1 - sample.crater.fill * 0.95;
     rock *= 1 - lake * 0.9;
     rock *= 1 - sample.polar * 0.72;
-    rock = clamp01(smoothstep(0.06, 0.38, rock + (macro01 - 0.5) * 0.2));
+    rock = clamp01(smoothstep(0.008, 0.37, rock));
 
     // Ambient occlusion from the displaced height field: valleys, canyon
     // floors and the feet of mountains collect soft darkness.
@@ -1060,6 +1138,23 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
     }
   }
 
+  // A light blur of the material mask removes stair-stepped rock edges that
+  // the per-vertex slope test would otherwise leave between snow and stone.
+  const smoothedRock = new Float32Array(aRock);
+  for (let iy = 1; iy < heightSegments; iy += 1) {
+    for (let ix = 0; ix < widthSegments; ix += 1) {
+      const idx = iy * rowLength + ix;
+      const left = iy * rowLength + ((ix - 1 + widthSegments) % widthSegments);
+      const right = iy * rowLength + ((ix + 1) % widthSegments);
+      const up = (iy - 1) * rowLength + ix;
+      const down = (iy + 1) * rowLength + ix;
+      const blurred = aRock[idx] * 0.5 + (aRock[left] + aRock[right] + aRock[up] + aRock[down]) * 0.125;
+      smoothedRock[idx] = blurred;
+      smoothedRock[iy * rowLength + widthSegments] = blurred;
+    }
+  }
+  aRock.set(smoothedRock);
+
   geometry.setAttribute('aHeight', new THREE.BufferAttribute(heights, 1));
   geometry.setAttribute('aRock', new THREE.BufferAttribute(aRock, 1));
   geometry.setAttribute('aCanyon', new THREE.BufferAttribute(aCanyon, 1));
@@ -1077,7 +1172,7 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
     uniforms: {
       uLightDir: sharedLightUniform,
       uGlowBoost: {value: 0},
-      uBump: {value: 0.024},
+      uBump: {value: 0.008},
       uTime: {value: 0},
     },
   });
@@ -1085,7 +1180,7 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
   planet.frustumCulled = false;
   spinGroup.add(planet);
 
-  const atmosphereGeometry = new THREE.SphereGeometry(1.018, 64, 48);
+  const atmosphereGeometry = new THREE.SphereGeometry(1.024, 96, 64);
   const atmosphereMaterial = new THREE.ShaderMaterial({
     vertexShader: ATMOSPHERE_VERTEX,
     fragmentShader: ATMOSPHERE_FRAGMENT,
@@ -1103,51 +1198,6 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
   atmosphere.renderOrder = 3;
   atmosphere.frustumCulled = false;
   tiltGroup.add(atmosphere);
-
-  // ---- Ice shard ring (InstancedMesh, 200–400 pieces) ---------------------
-  const shardCount = isMobile ? 200 : 220;
-  const shardRandom = mulberry32(0xc01d5eed);
-  const shardGeometry = new THREE.OctahedronGeometry(1, 0);
-  const shardMaterial = new THREE.MeshStandardMaterial({
-    color: 0xe0f2ff,
-    roughness: 0.23,
-    metalness: 0.12,
-    flatShading: true,
-    emissive: 0x02070c,
-    emissiveIntensity: 1,
-  });
-  const shards = new THREE.InstancedMesh(shardGeometry, shardMaterial, shardCount);
-  const dummy = new THREE.Object3D();
-  const shardColor = new THREE.Color();
-  for (let i = 0; i < shardCount; i += 1) {
-    const angle = shardRandom() * TAU;
-    // Slightly uneven radial distribution; still clearly a single thin belt.
-    const radius = 1.17 + Math.pow(shardRandom(), 0.72) * 0.45;
-    const y = (shardRandom() - 0.5) * 0.07;
-    dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-    dummy.rotation.set(shardRandom() * TAU, shardRandom() * TAU, shardRandom() * TAU);
-    const size = 0.005 + Math.pow(shardRandom(), 2.4) * 0.025;
-    dummy.scale.set(
-      size * (0.65 + 0.8 * shardRandom()),
-      size * (0.3 + 0.5 * shardRandom()),
-      size * (0.45 + 0.8 * shardRandom()),
-    );
-    dummy.updateMatrix();
-    shards.setMatrixAt(i, dummy.matrix);
-    const tint = 0.78 + shardRandom() * 0.22;
-    shardColor.setRGB(tint * 0.78, tint * 0.88, tint);
-    shards.setColorAt(i, shardColor);
-  }
-  shards.instanceMatrix.needsUpdate = true;
-  if (shards.instanceColor) shards.instanceColor.needsUpdate = true;
-  shards.frustumCulled = false;
-  const ringTilt = new THREE.Group();
-  ringTilt.rotation.z = TILT_RAD;
-  ringTilt.rotation.x = 0.34;
-  const ringGroup = new THREE.Group();
-  ringGroup.add(shards);
-  ringTilt.add(ringGroup);
-  scene.add(ringTilt);
 
   // ---- One small, dim moon drifting in the distance ------------------------
   const moonBaseX = -4.7;
@@ -1230,15 +1280,15 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
     return result;
   }
 
-  const farCone = isMobile ? 36 : 55;
-  const farCount = isMobile ? 260 : 620;
-  const nearCount = isMobile ? 32 : 80;
+  const farCone = 22;
+  const farCount = 620;
+  const nearCount = 80;
   addStarLayer(
-    coneStars(farCount, 45, 92, 1.25, 2.7, 0.5, 0.95, farCone),
+    coneStars(farCount, 45, 92, 1.6, 3.4, 0.55, 0.9, farCone),
     -3,
   );
   addStarLayer(
-    coneStars(nearCount, 7.5, 14, 1.7, 3.5, 0.62, 1.0, farCone),
+    coneStars(nearCount, 7.5, 14, 2.2, 4.4, 0.68, 1.0, farCone),
     -2,
   );
 
@@ -1258,7 +1308,7 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
       x: camera.position.x + dir.x * dist,
       y: camera.position.y + dir.y * dist,
       z: camera.position.z + dir.z * dist,
-      size: 4.2 + starRandom() * 2.0,
+      size: 4.6 + starRandom() * 2.4,
       phase: starRandom(),
       brightness: 0.96 + starRandom() * 0.04,
       r: c.r,
@@ -1273,9 +1323,11 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
     width = Math.max(1, canvas.clientWidth || 1);
     height = Math.max(1, canvas.clientHeight || 1);
     isMobile = window.innerWidth < 768;
-    dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
+    composer.setPixelRatio(dpr);
+    composer.setSize(width, height);
     starMaterial.uniforms.uPixelRatio.value = dpr;
 
     camera.fov = CAMERA_FOV;
@@ -1308,7 +1360,7 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
     } else {
       // Desktop: right-of-centre, slightly above the vertical middle, with a
       // sliver of the limb leaving the right edge of the viewport.
-      diameter = Math.min(window.innerHeight * 0.82, height * 0.94);
+      diameter = Math.min(window.innerHeight * 0.74, height * 0.86);
       const rightEdge = width * 1.03;
       const safeDiameter = rightEdge - obstacleRight - 26;
       if (safeDiameter > width * 0.25) diameter = Math.min(diameter, safeDiameter);
@@ -1342,14 +1394,13 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
 
   function renderNow(): void {
     updateCamera();
-    renderer.render(scene, camera);
+    composer.render();
   }
 
   function update(dt: number): void {
     elapsed += dt;
     const spin = elapsed * (TAU / SPIN_PERIOD_SEC);
     spinGroup.rotation.y = spin;
-    ringGroup.rotation.y = elapsed * (TAU / RING_PERIOD_SEC) + 0.4;
     moon.position.x = moonBaseX + Math.sin(elapsed * 0.022) * 0.45;
     moon.position.y = moonBaseY + Math.sin(elapsed * 0.013 + 1.2) * 0.15;
     moon.rotation.y = elapsed * 0.03;
@@ -1516,7 +1567,10 @@ export function mount(canvas: HTMLCanvasElement, options: ColdUniverseOptions = 
           }
         }
       });
-      if (typeof shards.dispose === 'function') shards.dispose();
+      for (const pass of composer.passes) {
+        if (typeof pass.dispose === 'function') pass.dispose();
+      }
+      composer.dispose();
       scene.clear();
       renderer.dispose();
       if (typeof renderer.forceContextLoss === 'function') renderer.forceContextLoss();
