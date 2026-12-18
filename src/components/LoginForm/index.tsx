@@ -8,7 +8,6 @@ export type LoginResult = void | (() => void);
 interface LoginFormProps {
   title: string;
   hint?: string;
-  placeholder?: string;
   submitLabel?: string;
   onSubmit: (key: string) => Promise<LoginResult>;
 }
@@ -30,38 +29,17 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-function EyeIcon(): React.ReactNode {
-  return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
-      <circle cx="12" cy="12" r="2.8" />
-    </svg>
-  );
-}
-
-function EyeOffIcon(): React.ReactNode {
-  return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 4l16 16" />
-      <path d="M9.9 5.7A10.7 10.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a18.6 18.6 0 0 1-2.4 3.3" />
-      <path d="M6.1 7.4C3.9 9 2.5 12 2.5 12S6 18.5 12 18.5c1.3 0 2.5-.3 3.5-.7" />
-      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
-    </svg>
-  );
-}
-
 export default function LoginForm({
   title,
   hint = '输入访问密钥以继续',
-  placeholder = '输入访问密钥',
   submitLabel = '进入',
   onSubmit,
 }: LoginFormProps): React.ReactNode {
   const [key, setKey] = useState('');
   const [loading, setLoading] = useState(false);
-  const [entering, setEntering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -69,7 +47,7 @@ export default function LoginForm({
   const reducedMotion = usePrefersReducedMotion();
 
   const wrapRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const sceneRef = useRef<ColdUniverseHandle | null>(null);
@@ -122,7 +100,7 @@ export default function LoginForm({
         if (cancelled) return;
         handle = module.mount(canvas, {
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-          obstacle: cardRef.current,
+          obstacle: columnRef.current,
           onReady: () => {
             if (!cancelled) setSceneReady(true);
           },
@@ -171,16 +149,6 @@ export default function LoginForm({
     sceneRef.current?.refreshLayout();
   }, [compact]);
 
-  const triggerShake = () => {
-    if (reducedMotion) return;
-    const card = cardRef.current;
-    if (!card) return;
-    card.classList.remove(styles.loginShake);
-    // Force a reflow so a second error restarts the animation.
-    void card.offsetWidth;
-    card.classList.add(styles.loginShake);
-  };
-
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submittingRef.current || loading || !key.trim()) return;
@@ -194,7 +162,6 @@ export default function LoginForm({
         if (reducedMotion) {
           commit();
         } else {
-          setEntering(true);
           sceneRef.current?.enterSuccess();
           await new Promise<void>((resolve) => {
             window.setTimeout(resolve, 900);
@@ -206,13 +173,11 @@ export default function LoginForm({
     } catch (err) {
       if (aliveRef.current) {
         setError(friendlyError(err));
-        triggerShake();
       }
     } finally {
       submittingRef.current = false;
       if (aliveRef.current) {
         setLoading(false);
-        setEntering(false);
       }
     }
   };
@@ -226,6 +191,11 @@ export default function LoginForm({
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     focusedRef.current = false;
     sceneRef.current?.setFocus(false);
+    setCapsLock(false);
+  };
+
+  const syncCapsLock = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    setCapsLock(event.getModifierState('CapsLock'));
   };
 
   return (
@@ -240,35 +210,21 @@ export default function LoginForm({
       <div className={styles.vignette} aria-hidden="true" />
       <div className={styles.grain} aria-hidden="true" />
 
-      <div className={styles.login}>
-        <div
-          ref={cardRef}
-          className={styles.card}
-          onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget) {
-              event.currentTarget.classList.remove(styles.loginShake);
-            }
-          }}>
-          <header className={styles.head}>
-            <div className={styles.eyebrow}>
-              <span className={styles.eyebrowLine} aria-hidden="true" />
-              <span>{title}</span>
-              <span className={styles.eyebrowSep} aria-hidden="true">/</span>
-              <span>DEEP SPACE ACCESS</span>
-            </div>
-            <h1 className={styles.title}>冰冷宇宙</h1>
-            {hint ? <p className={styles.hint}>{hint}</p> : null}
-          </header>
+      <div ref={columnRef} className={styles.login}>
+        <header className={styles.head}>
+          <h1 className={styles.title}>冰冷宇宙</h1>
+          {hint ? <p className={styles.hint}>{hint}</p> : null}
+        </header>
 
-          <form className={styles.form} onSubmit={submit} noValidate>
-            <div className={styles.labelRow}>
-              <label className={styles.label} htmlFor="login-access-key">访问密钥</label>
-              <span className={styles.enterHint} aria-hidden="true">回车提交</span>
-            </div>
+        <form className={styles.form} onSubmit={submit} noValidate aria-label={title}>
+          <label className={styles.label} htmlFor="login-access-key">访问密钥</label>
+          <div className={styles.fieldWrap}>
             <div
               className={`${styles.field} ${error ? styles.fieldError : ''}`}
               onFocus={onFieldFocus}
-              onBlur={onFieldBlur}>
+              onBlur={onFieldBlur}
+              onKeyDown={syncCapsLock}
+              onKeyUp={syncCapsLock}>
               <input
                 ref={inputRef}
                 id="login-access-key"
@@ -279,44 +235,47 @@ export default function LoginForm({
                   setKey(event.target.value);
                   if (error) setError(null);
                 }}
-                placeholder={placeholder}
-                aria-label={placeholder}
                 aria-invalid={!!error}
-                aria-describedby={error ? 'login-form-error' : undefined}
-                autoComplete="off"
+                aria-describedby={
+                  error ? 'login-form-error' : capsLock ? 'login-form-capslock' : undefined
+                }
+                autoComplete="current-password"
                 autoCapitalize="none"
+                autoCorrect="off"
                 spellCheck={false}
                 enterKeyHint="go"
               />
               <button
                 type="button"
-                className={styles.eye}
+                className={styles.reveal}
                 aria-label={visible ? '隐藏密钥' : '显示密钥'}
                 aria-pressed={visible}
                 title={visible ? '隐藏密钥' : '显示密钥'}
                 onClick={() => setVisible((value) => !value)}
                 onMouseDown={(event) => event.preventDefault()}>
-                {visible ? <EyeOffIcon /> : <EyeIcon />}
+                {visible ? '隐藏' : '显示'}
               </button>
             </div>
-            <button
-              type="submit"
-              className={styles.submit}
-              disabled={loading || !key.trim()}
-              aria-busy={loading}>
-              {loading ? <span className={styles.spinner} aria-hidden="true" /> : null}
-              <span>{loading ? (entering ? '正在进入' : '正在验证') : submitLabel}</span>
-              {!loading ? <span className={styles.submitArrow} aria-hidden="true">→</span> : null}
-            </button>
-            <div className={styles.errorSlot} aria-live="assertive">
+            <div className={styles.statusSlot} aria-live="polite" aria-atomic="true">
               {error ? (
                 <p id="login-form-error" role="alert" className={styles.error}>
                   {error}
                 </p>
+              ) : capsLock ? (
+                <p id="login-form-capslock" className={styles.capsLock}>
+                  大写锁定已开启
+                </p>
               ) : null}
             </div>
-          </form>
-        </div>
+          </div>
+          <button
+            type="submit"
+            className={styles.submit}
+            disabled={loading || !key.trim()}
+            aria-busy={loading}>
+            {loading ? '验证中' : submitLabel}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -324,6 +283,6 @@ export default function LoginForm({
 
 function friendlyError(err: unknown): string {
   const msg = err instanceof Error ? err.message.trim() : '';
-  if (!msg || /401|unauthori[sz]ed|invalid|forbidden/i.test(msg)) return '密钥不正确，请再试一次';
+  if (!msg || /401|unauthori[sz]ed|invalid|forbidden/i.test(msg)) return '密钥不正确';
   return msg;
 }
