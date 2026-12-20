@@ -87,7 +87,7 @@ export async function putBlob(bytes: Uint8Array, mime: string): Promise<string> 
 }
 
 export async function fetchBlob(name: string): Promise<{mime: string; bytes: ArrayBuffer}> {
-  const res = await fetch(`${API}/blob/${encodeURIComponent(name)}`, {
+  const res = await fetch(`${API}/blob/${encodeURIComponent(name)}?v=2`, {
     credentials: 'include',
   });
   if (!res.ok) {
