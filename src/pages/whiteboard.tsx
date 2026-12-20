@@ -1197,10 +1197,8 @@ export default function WhiteboardPage(): React.ReactNode {
           title="私有白板"
           onSubmit={async (key) => {
             const t = await unlock(key);
-            return () => {
-              setToken(t);
-              toast.success('已解锁');
-            };
+            setToken(t);
+            toast.success('已解锁');
           }}
         />
       ) : (
