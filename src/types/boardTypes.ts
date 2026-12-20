@@ -64,6 +64,7 @@ export type CreateBoardArgs = {
 export type BoardListProps = {
   boards: BoardSummary[] | null;
   groups: BoardGroup[];
+  issues?: Record<string, string>;
   activePath: string | null;
   loading: boolean;
   collapsed: boolean;

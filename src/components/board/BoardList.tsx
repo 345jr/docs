@@ -178,6 +178,7 @@ type RowShellProps = {
   active: boolean;
   groups: BoardGroup[];
   handlers: RowHandlers;
+  issue?: string;
   readOnly?: boolean;
   setNodeRef?: (node: HTMLElement | null) => void;
   style?: React.CSSProperties;
@@ -190,6 +191,7 @@ function RowShell({
   active,
   groups,
   handlers,
+  issue,
   readOnly = false,
   setNodeRef,
   style,
@@ -207,7 +209,18 @@ function RowShell({
         onClick={() => handlers.onSelect(board)}
         title={board.path}
         aria-current={active ? 'page' : undefined}>
-        <span className={styles.rowTitle}>{board.title}</span>
+        <span className={styles.rowTitleLine}>
+          <span className={styles.rowTitle}>{board.title}</span>
+          {issue ? (
+            <span
+              className={styles.rowIssue}
+              title={`白板数据有问题，暂时打不开：${issue}`}
+              role="img"
+              aria-label="白板数据有问题，暂时打不开">
+              !
+            </span>
+          ) : null}
+        </span>
         <span className={styles.rowMeta}>
           {formatTime(board.updated_at)}
           {board.size > 1024 * 1024 ? ` · ${formatBytes(board.size)}` : ''}
@@ -349,6 +362,7 @@ type SectionProps = {
   section: Section;
   activePath: string | null;
   groups: BoardGroup[];
+  issues: Record<string, string>;
   handlers: RowHandlers;
   readOnly: boolean;
   ready: boolean;
@@ -360,6 +374,7 @@ function BoardSection({
   section,
   activePath,
   groups,
+  issues,
   handlers,
   readOnly,
   ready,
@@ -372,6 +387,7 @@ function BoardSection({
       board,
       active: board.path === activePath,
       groups,
+      issue: issues[board.path],
       handlers,
     };
     if (readOnly) {
@@ -431,6 +447,7 @@ function BoardSection({
 export default function BoardList({
   boards,
   groups,
+  issues = {},
   activePath,
   loading,
   collapsed,
@@ -663,6 +680,7 @@ export default function BoardList({
                 section={section}
                 activePath={activePath}
                 groups={groups}
+                issues={issues}
                 handlers={handlers}
                 readOnly={readOnly}
                 ready={readyOnce}
@@ -673,7 +691,14 @@ export default function BoardList({
             <DragOverlay>
               {draggingBoard ? (
                 <div className={styles.dragGhost}>
-                  <span className={styles.rowTitle}>{draggingBoard.title}</span>
+                  <span className={styles.rowTitleLine}>
+                    <span className={styles.rowTitle}>{draggingBoard.title}</span>
+                    {issues[draggingBoard.path] ? (
+                      <span className={styles.rowIssue} aria-hidden="true">
+                        !
+                      </span>
+                    ) : null}
+                  </span>
                   <span className={styles.rowMeta}>
                     {formatTime(draggingBoard.updated_at)}
                   </span>

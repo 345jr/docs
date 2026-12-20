@@ -30,6 +30,7 @@ import {
   saveBoardPatch,
   saveBoardScene,
 } from '../utils/boardClient';
+import {boardHealthSnapshot, checkBoardHealth} from '../utils/boardHealth';
 import {UNAUTHORIZED_EVENT, probeSession, unlock} from '../utils/privateAuth';
 import {
   externalizeFiles,
@@ -301,6 +302,7 @@ const noopLayout = (_layout: BoardLayout) => {};
 type MobileBoardMenuProps = {
   boards: BoardSummary[] | null;
   groups: BoardGroup[];
+  issues: Record<string, string>;
   activePath: string | null;
   loading: boolean;
   onSelect: (path: string) => void;
@@ -310,6 +312,7 @@ type MobileBoardMenuProps = {
 function MobileBoardMenu({
   boards,
   groups,
+  issues,
   activePath,
   loading,
   onSelect,
@@ -322,6 +325,7 @@ function MobileBoardMenu({
       readOnly
       boards={boards}
       groups={groups}
+      issues={issues}
       activePath={activePath}
       loading={loading}
       collapsed={false}
@@ -350,6 +354,7 @@ export default function WhiteboardPage(): React.ReactNode {
   const [checking, setChecking] = useState(true);
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
   const [groups, setGroups] = useState<BoardGroup[]>([DEFAULT_FEATURED_GROUP]);
+  const [boardIssues, setBoardIssues] = useState<Record<string, string>>({});
   const [loadingList, setLoadingList] = useState(false);
   const [current, setCurrent] = useState<Current | null>(null);
   const [loadingBoard, setLoadingBoard] = useState(false);
@@ -451,6 +456,7 @@ export default function WhiteboardPage(): React.ReactNode {
       listEpochRef.current += 1;
       setAuthed(false);
       setBoards(null);
+      setBoardIssues({});
       setCurrent(null);
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
@@ -483,6 +489,46 @@ export default function WhiteboardPage(): React.ReactNode {
     if (!authed) return;
     void reloadList();
   }, [authed, reloadList]);
+
+  useEffect(() => {
+    if (!authed || !boards) {
+      setBoardIssues({});
+      return undefined;
+    }
+    let cancelled = false;
+    const {issues, stale} = boardHealthSnapshot(boards);
+    setBoardIssues(issues);
+    if (stale.length === 0) return undefined;
+
+    const queue = [...stale];
+    const worker = async () => {
+      while (!cancelled) {
+        const board = queue.shift();
+        if (!board) return;
+        try {
+          const issue = await checkBoardHealth(board);
+          if (cancelled) return;
+          setBoardIssues((prev) => {
+            if (!issue) {
+              if (!(board.path in prev)) return prev;
+              const next = {...prev};
+              delete next[board.path];
+              return next;
+            }
+            if (prev[board.path] === issue) return prev;
+            return {...prev, [board.path]: issue};
+          });
+        } catch {
+        }
+      }
+    };
+    void Promise.all(
+      Array.from({length: Math.min(4, queue.length)}, () => worker()),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [authed, boards]);
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -1195,6 +1241,7 @@ export default function WhiteboardPage(): React.ReactNode {
           props={{
             boards,
             groups,
+            issues: boardIssues,
             activePath: current?.path ?? null,
             loading: loadingList,
             onSelect: handleMobileSelect,
@@ -1218,6 +1265,7 @@ export default function WhiteboardPage(): React.ReactNode {
               <BoardList
                 boards={boards}
                 groups={groups}
+                issues={boardIssues}
                 activePath={current?.path ?? null}
                 loading={loadingList}
                 collapsed={collapsed}

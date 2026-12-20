@@ -185,6 +185,36 @@
   text-overflow: ellipsis;
 }
 
+.rowTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rowTitleLine .rowTitle {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.rowIssue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ifm-color-danger, #e5484d);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: help;
+}
+
 .groupSection {
   min-width: 0;
 }
