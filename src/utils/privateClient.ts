@@ -4,43 +4,24 @@ import type {
   MoveDocArgs,
   SaveCategoryArgs,
   SaveDocArgs,
-  UnlockPayload,
 } from '../types/privateTypes';
 import {API_ORIGIN} from './apiOrigin';
-import {PRIVATE_TOKEN_KEY, UNAUTHORIZED_EVENT} from './privateAuth';
+import {UNAUTHORIZED_EVENT} from './privateAuth';
 
 const API = `${API_ORIGIN}/docs-api/docs-editor/private`;
 
-export function getToken(): string | null {
-  return sessionStorage.getItem(PRIVATE_TOKEN_KEY);
-}
-
-export async function unlock(key: string): Promise<string> {
-  const res = await fetch(`${API_ORIGIN}/docs-api/docs-editor/unlock`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({key}),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  sessionStorage.setItem(PRIVATE_TOKEN_KEY, data.token);
-  return data.token;
-}
-
 async function call(path: string, options: CallOptions = {}): Promise<any> {
   const headers = {...(options.headers || {})};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${API}${path}`, {
     method: options.method || 'GET',
+    credentials: 'include',
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401) {
-      sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     throw new Error(data.error || `HTTP ${res.status}`);

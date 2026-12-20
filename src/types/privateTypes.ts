@@ -13,8 +13,6 @@ export type CallOptions = {
   body?: unknown;
 };
 
-export type UnlockPayload = {token: string; error?: string};
-
 export type DocEntry = {
   path: string;
   title: string;

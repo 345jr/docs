@@ -39,7 +39,7 @@ import {
 } from '../utils/privateClient';
 import type {FileEntry} from '../types/privateTypes';
 import {API_ORIGIN} from '../utils/apiOrigin';
-import {PRIVATE_TOKEN_KEY, UNAUTHORIZED_EVENT} from '../utils/privateAuth';
+import {UNAUTHORIZED_EVENT, logout, probeSession, unlock} from '../utils/privateAuth';
 import type {
   ArticleEditorProps,
   ArticleMeta,
@@ -85,27 +85,23 @@ const API = `${API_ORIGIN}/docs-api/docs-editor`;
 
 type ApiOptions = {
   method?: string;
-  token?: string | null;
   headers?: Record<string, string>;
   body?: unknown;
 };
 
 async function api(path: string, options: ApiOptions = {}): Promise<any> {
   const headers = {...(options.headers || {})};
-  if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${API}${path}`, {
     method: options.method || 'GET',
+    credentials: 'include',
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && path !== '/unlock' && typeof window !== 'undefined') {
-      if (sessionStorage.getItem(PRIVATE_TOKEN_KEY)) {
-        sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
-        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-      }
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     throw new Error(data.error || `HTTP ${res.status}`);
   }
@@ -432,24 +428,24 @@ const IconGrip = () => (
   </Ic>
 );
 
-function usePipeline(token: string | null): Pipeline {
+function usePipeline(authed: boolean): Pipeline {
   const [status, setStatus] = useState<PipelineStatus | null>(null);
   const refresh = useCallback(async () => {
-    if (!token) return null;
+    if (!authed) return null;
     try {
-      const s = await api('/status', {token});
+      const s = await api('/status');
       setStatus(s);
       return s;
     } catch {
       return null;
     }
-  }, [token]);
+  }, [authed]);
   useEffect(() => {
-    if (!token) return undefined;
+    if (!authed) return undefined;
     refresh();
     const timer = setInterval(refresh, 12000);
     return () => clearInterval(timer);
-  }, [token, refresh]);
+  }, [authed, refresh]);
   return {status, refresh};
 }
 
@@ -524,9 +520,8 @@ function Login({onLogin}: LoginProps) {
     <LoginForm
       title="在线编辑"
       onSubmit={async (key) => {
-        const {token} = await api('/unlock', {method: 'POST', body: {key}});
-        sessionStorage.setItem(PRIVATE_TOKEN_KEY, token);
-        onLogin(token);
+        await unlock(key);
+        onLogin();
         toast.success('已进入');
       }}
     />
@@ -944,7 +939,6 @@ const TOC_LEVEL_CLASS: Record<number, string> = {
 };
 
 function ArticleEditor({
-  token,
   path,
   draft,
   categories,
@@ -1017,7 +1011,7 @@ function ArticleEditor({
     setSourceMode(false);
     setConfirmDelete(false);
     setDirty(false);
-    (pv ? pvReadDoc(activePath ?? '') : api(`/read?path=${encodeURIComponent(activePath ?? '')}`, {token}).then(({content}) => content))
+    (pv ? pvReadDoc(activePath ?? '') : api(`/read?path=${encodeURIComponent(activePath ?? '')}`).then(({content}) => content))
       .then((content) => {
         if (cancelled) return;
         const {data, content: rest} = parseFrontMatter(content);
@@ -1039,7 +1033,7 @@ function ArticleEditor({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePath, token, isNew]);
+  }, [activePath, isNew]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -1162,8 +1156,8 @@ function ArticleEditor({
     const payload = {content, message: msg};
     const res = await commitAndWait(pipeline.refresh, '提交中…', () =>
       !isNew && targetPath !== activePath
-        ? api('/move', {method: 'POST', token, body: {path: activePath, new_path: targetPath, ...payload}})
-        : api('/save', {method: 'POST', token, body: {path: targetPath, ...payload}}),
+        ? api('/move', {method: 'POST', body: {path: activePath, new_path: targetPath, ...payload}})
+        : api('/save', {method: 'POST', body: {path: targetPath, ...payload}}),
     );
     setSaving(false);
     if (!res) return;
@@ -1191,7 +1185,7 @@ function ArticleEditor({
       return;
     }
     const res = await commitAndWait(pipeline.refresh, '删除中…', () =>
-      api('/delete', {method: 'POST', token, body: {path: activePath, message: `docs: 在线编辑删除 ${activePath}`}}),
+      api('/delete', {method: 'POST', body: {path: activePath, message: `docs: 在线编辑删除 ${activePath}`}}),
     );
     if (res) {
       setConfirmDelete(false);
@@ -1937,7 +1931,7 @@ function BuildSteps({phase, activeStep, inline = false}: BuildStepsProps) {
   );
 }
 
-function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortManagerProps) {
+function SortManager({open, tree, pipeline, onTreeChange, onClose}: SortManagerProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<SortNode>([]);
   const originalRef = useRef<SerializedNode[]>([]);
   const flowRef = useRef<ReactFlowInstance<SortNode> | null>(null);
@@ -2075,7 +2069,6 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
       }
       const res = await api('/reorder', {
         method: 'POST',
-        token,
         body: {tree: currentTree},
       });
       if (!res.commit) {
@@ -2221,7 +2214,8 @@ function SortManager({open, tree, token, pipeline, onTreeChange, onClose}: SortM
 
 export default function EditorPage() {
   const [mounted, setMounted] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [tree, setTree] = useState([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<NewDraft | null>(null);
@@ -2238,16 +2232,27 @@ export default function EditorPage() {
   const toggleZen = useCallback(() => setZen((v) => !v), []);
 
   const mainRef = useRef<HTMLElement | null>(null);
-  const pipeline = usePipeline(token);
+  const pipeline = usePipeline(authed);
 
   useEffect(() => {
     setMounted(true);
-    setToken(sessionStorage.getItem(PRIVATE_TOKEN_KEY));
+    let cancelled = false;
+    probeSession()
+      .then((ok) => {
+        if (!cancelled) setAuthed(ok);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     const onUnauthorized = () => {
-      setToken(null);
+      setAuthed(false);
       setSelected(null);
       setDraft(null);
       setMode('idle');
@@ -2269,9 +2274,9 @@ export default function EditorPage() {
   }, [collapsed]);
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!authed) return undefined;
     let cancelled = false;
-    api('/tree', {token})
+    api('/tree')
       .then((data) => {
         if (!cancelled) setTree(data);
       })
@@ -2286,7 +2291,7 @@ export default function EditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, refresh, pvRefresh]);
+  }, [authed, refresh, pvRefresh]);
 
   const categories = useMemo(() => categoryOptions(tree), [tree]);
   const pvCategories = useMemo(() => categoryOptions(pvTree), [pvTree]);
@@ -2315,9 +2320,14 @@ export default function EditorPage() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
-  const exitEdit = () => {
-    sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
-    setToken(null);
+  const exitEdit = async () => {
+    try {
+      await logout();
+    } catch (err) {
+      toast.error(errMsg(err));
+      return;
+    }
+    setAuthed(false);
     setSelected(null);
     setDraft(null);
     setPrivateMode(false);
@@ -2335,7 +2345,6 @@ export default function EditorPage() {
     const res = await commitAndWait(pipeline.refresh, '创建分类…', () =>
       api('/category', {
         method: 'POST',
-        token,
         body: {
           path: cat.path,
           label: cat.label,
@@ -2383,8 +2392,8 @@ export default function EditorPage() {
   return (
     <Layout title="在线编辑">
       <Toaster position="top-center" toastOptions={{duration: 4000}} />
-      {!mounted ? null : !token ? (
-        <Login onLogin={setToken} />
+      {!mounted || checking ? null : !authed ? (
+        <Login onLogin={() => setAuthed(true)} />
       ) : (
         <div className={`${styles.shell} ${zen ? styles.zenShell : ''}`}>
           <div className={styles.body}>
@@ -2457,7 +2466,7 @@ export default function EditorPage() {
                 排序管理
               </button>
             )}
-            <button type="button" className={styles.barBtn} onClick={exitEdit}>
+            <button type="button" className={styles.barBtn} onClick={() => void exitEdit()}>
               <IconLogout />
               退出
             </button>
@@ -2486,7 +2495,6 @@ export default function EditorPage() {
               ) : draft || selected ? (
                 <ArticleEditor
                   key={draft ? `draft:${draft.path}` : selected}
-                  token={token}
                   path={draft ? undefined : selected}
                   draft={draft}
                   categories={privateMode ? pvCategories : categories}
@@ -2519,7 +2527,6 @@ export default function EditorPage() {
           <SortManager
             open={sortOpen}
             tree={tree}
-            token={token}
             pipeline={pipeline}
             onTreeChange={reload}
             onClose={() => setSortOpen(false)}

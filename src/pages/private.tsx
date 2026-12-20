@@ -18,13 +18,8 @@ import type {Tokens} from 'marked';
 import toast, {Toaster} from 'react-hot-toast';
 import MarkdownView from '../components/private/MarkdownView';
 import LoginForm from '../components/LoginForm';
-import {
-  fetchTree,
-  getToken,
-  readDoc,
-  unlock,
-} from '../utils/privateClient';
-import {UNAUTHORIZED_EVENT} from '../utils/privateAuth';
+import {fetchTree, readDoc} from '../utils/privateClient';
+import {UNAUTHORIZED_EVENT, probeSession, unlock} from '../utils/privateAuth';
 import type {
   CategoryIndexProps,
   Crumb,
@@ -236,7 +231,8 @@ export default function PrivatePage() {
   const windowSize = useWindowSize();
 
   const [mounted, setMounted] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [tree, setTree] = useState<FileEntry[] | null>(null);
   const [doc, setDoc] = useState<DocEntry | null>(null);
   const [loadingDoc, setLoadingDoc] = useState(false);
@@ -251,12 +247,23 @@ export default function PrivatePage() {
 
   useEffect(() => {
     setMounted(true);
-    setToken(getToken());
+    let cancelled = false;
+    probeSession()
+      .then((ok) => {
+        if (!cancelled) setAuthed(ok);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     const onUnauthorized = () => {
-      setToken(null);
+      setAuthed(false);
       setTree(null);
       setDoc(null);
     };
@@ -265,22 +272,22 @@ export default function PrivatePage() {
   }, []);
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!authed) return undefined;
     let cancelled = false;
     fetchTree()
       .then((items) => {
         if (!cancelled) setTree(items || []);
       })
       .catch((err: Error) => {
-        if (!cancelled && getToken()) toast.error(err.message);
+        if (!cancelled) toast.error(err.message);
       });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [authed]);
 
   useEffect(() => {
-    if (!token || !tree) return undefined;
+    if (!authed || !tree) return undefined;
     if (!slug || findCategoryBySlug(tree, slug)) {
       setDoc(null);
       setLoadingDoc(false);
@@ -315,7 +322,7 @@ export default function PrivatePage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, tree, token]);
+  }, [slug, tree, authed]);
 
   const sidebarItems = useMemo(() => toSidebarItems(tree), [tree]);
   const category = useMemo(
@@ -363,12 +370,12 @@ export default function PrivatePage() {
   return (
     <Layout title="私有文档" description="仅自己可见的私有文档">
       <Toaster position="top-center" toastOptions={{duration: 4000}} />
-      {!mounted ? null : !token ? (
+      {!mounted || checking ? null : !authed ? (
         <LoginForm
           title="私有文档"
           onSubmit={async (key) => {
-            const t = await unlock(key);
-            setToken(t);
+            await unlock(key);
+            setAuthed(true);
             toast.success('已解锁');
           }}
         />

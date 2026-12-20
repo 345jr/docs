@@ -47,7 +47,6 @@ export type Pipeline = {
 };
 
 export type ArticleEditorProps = {
-  token: string | null;
   path?: string | null;
   draft: NewDraft | null;
   categories: CategoryOption[];
@@ -120,7 +119,6 @@ export type BuildStepsProps = {
 export type SortManagerProps = {
   open: boolean;
   tree: TreeNode[];
-  token: string | null;
   pipeline: Pipeline;
   onTreeChange?: () => void;
   onClose: () => void;
@@ -147,7 +145,7 @@ export type FileTreeProps = {
   onSelect: (path: string) => void;
 };
 
-export type LoginProps = {onLogin: (token: string) => void};
+export type LoginProps = {onLogin: () => void};
 
 export type TopBuildStatusProps = {pipeline: Pipeline};
 

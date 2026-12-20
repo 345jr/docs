@@ -23,16 +23,14 @@ import {
   createBoard,
   deleteBoard,
   fetchBoards,
-  getToken,
   readBoard,
   renameBoard,
   saveBoardKeepalive,
   saveBoardLayout,
   saveBoardPatch,
   saveBoardScene,
-  unlock,
 } from '../utils/boardClient';
-import {UNAUTHORIZED_EVENT} from '../utils/privateAuth';
+import {UNAUTHORIZED_EVENT, probeSession, unlock} from '../utils/privateAuth';
 import {
   externalizeFiles,
   externalizeFilesCached,
@@ -348,7 +346,8 @@ export default function WhiteboardPage(): React.ReactNode {
   const location = useLocation();
 
   const [mounted, setMounted] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
   const [groups, setGroups] = useState<BoardGroup[]>([DEFAULT_FEATURED_GROUP]);
   const [loadingList, setLoadingList] = useState(false);
@@ -424,7 +423,15 @@ export default function WhiteboardPage(): React.ReactNode {
 
   useEffect(() => {
     setMounted(true);
-    setToken(getToken());
+    let cancelled = false;
+    probeSession()
+      .then((ok) => {
+        if (!cancelled) setAuthed(ok);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
     const mq = window.matchMedia('(max-width: 996px)');
     const sync = () => {
       const mobile = mq.matches;
@@ -433,13 +440,16 @@ export default function WhiteboardPage(): React.ReactNode {
     };
     sync();
     mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    return () => {
+      cancelled = true;
+      mq.removeEventListener('change', sync);
+    };
   }, []);
 
   useEffect(() => {
     const onUnauthorized = () => {
       listEpochRef.current += 1;
-      setToken(null);
+      setAuthed(false);
       setBoards(null);
       setCurrent(null);
     };
@@ -463,16 +473,16 @@ export default function WhiteboardPage(): React.ReactNode {
       if (epoch !== listEpochRef.current) return;
       acceptBoardList(list, groupList);
     } catch (err) {
-      if (getToken()) toast.error(errMsg(err));
+      toast.error(errMsg(err));
     } finally {
       setLoadingList(false);
     }
   }, [acceptBoardList]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!authed) return;
     void reloadList();
-  }, [token, reloadList]);
+  }, [authed, reloadList]);
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -828,7 +838,7 @@ export default function WhiteboardPage(): React.ReactNode {
   }, [acceptBoardList, applyRemote, handleMissingCurrent]);
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!authed) return undefined;
     const id = window.setInterval(() => {
       void pollRemote();
     }, POLL_MS);
@@ -842,7 +852,7 @@ export default function WhiteboardPage(): React.ReactNode {
       document.removeEventListener('visibilitychange', onWake);
       window.removeEventListener('focus', onWake);
     };
-  }, [token, pollRemote]);
+  }, [authed, pollRemote]);
 
   useEffect(
     () => () => {
@@ -922,7 +932,7 @@ export default function WhiteboardPage(): React.ReactNode {
   );
 
   useEffect(() => {
-    if (!token || !boards) return;
+    if (!authed || !boards) return;
     if (!currentSlug) {
       if (!currentRef.current && boards.length > 0) {
         void openBoard(boards[0].path);
@@ -941,7 +951,7 @@ export default function WhiteboardPage(): React.ReactNode {
     }
     void openBoard(currentSlug);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSlug, boards, token]);
+  }, [currentSlug, boards, authed]);
 
   useEffect(() => {
     if (!current) return;
@@ -1179,7 +1189,7 @@ export default function WhiteboardPage(): React.ReactNode {
   return (
     <Layout title="私有白板" description="仅自己可见的白板">
       <Toaster position="top-center" toastOptions={{duration: 4000}} />
-      {isMobile && mounted && token ? (
+      {isMobile && mounted && authed ? (
         <NavbarSecondaryMenuFiller
           component={MobileBoardMenu}
           props={{
@@ -1192,12 +1202,12 @@ export default function WhiteboardPage(): React.ReactNode {
           }}
         />
       ) : null}
-      {!mounted ? null : !token ? (
+      {!mounted || checking ? null : !authed ? (
         <LoginForm
           title="私有白板"
           onSubmit={async (key) => {
-            const t = await unlock(key);
-            setToken(t);
+            await unlock(key);
+            setAuthed(true);
             toast.success('已解锁');
           }}
         />

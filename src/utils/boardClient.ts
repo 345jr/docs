@@ -13,25 +13,9 @@ import type {
 } from '../types/boardTypes';
 import {API_ORIGIN} from './apiOrigin';
 import {normalizeGroups} from './boardLayout';
-import {PRIVATE_TOKEN_KEY, UNAUTHORIZED_EVENT} from './privateAuth';
+import {UNAUTHORIZED_EVENT} from './privateAuth';
 
 const API = `${API_ORIGIN}/docs-api/boards`;
-
-export function getToken(): string | null {
-  return sessionStorage.getItem(PRIVATE_TOKEN_KEY);
-}
-
-export async function unlock(key: string): Promise<string> {
-  const res = await fetch(`${API_ORIGIN}/docs-api/docs-editor/unlock`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({key}),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  sessionStorage.setItem(PRIVATE_TOKEN_KEY, data.token);
-  return data.token;
-}
 
 export class ConflictError extends Error {
   readonly rev: number;
@@ -45,18 +29,16 @@ export class ConflictError extends Error {
 
 async function call(path: string, options: CallOptions = {}): Promise<any> {
   const headers = {...(options.headers || {})};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${API}${path}`, {
     method: options.method || 'GET',
+    credentials: 'include',
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401) {
-      sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     if (res.status === 409 && typeof data.rev === 'number') {
@@ -81,24 +63,16 @@ export function readBoard(path: string, files?: 'ref'): Promise<BoardPayload> {
   return call(`/read?${q.toString()}`);
 }
 
-function authHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
-}
-
 function rejectUnauthorized(status: number): void {
   if (status !== 401) return;
-  sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
   window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
 }
 
 export async function putBlob(bytes: Uint8Array, mime: string): Promise<string> {
   const res = await fetch(`${API}/blob`, {
     method: 'POST',
+    credentials: 'include',
     headers: {
-      ...authHeaders(),
       'Content-Type': mime || 'application/octet-stream',
     },
     body: new Blob([bytes.slice()]),
@@ -114,7 +88,7 @@ export async function putBlob(bytes: Uint8Array, mime: string): Promise<string> 
 
 export async function fetchBlob(name: string): Promise<{mime: string; bytes: ArrayBuffer}> {
   const res = await fetch(`${API}/blob/${encodeURIComponent(name)}`, {
-    headers: authHeaders(),
+    credentials: 'include',
   });
   if (!res.ok) {
     rejectUnauthorized(res.status);
@@ -153,8 +127,8 @@ async function post(path: string, body: unknown): Promise<SaveResult> {
   const url = gzipped ? `${API}${path}?gzip=1` : `${API}${path}`;
   const res = await fetch(url, {
     method: 'POST',
+    credentials: 'include',
     headers: {
-      ...authHeaders(),
       'Content-Type': 'application/json',
     },
     body: payload,
@@ -201,7 +175,8 @@ export function saveBoardScene(args: {
 export function saveBoardKeepalive(body: unknown): void {
   void fetch(`${API}/save`, {
     method: 'POST',
-    headers: {...authHeaders(), 'Content-Type': 'application/json'},
+    credentials: 'include',
+    headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(body),
     keepalive: true,
   }).catch(() => undefined);

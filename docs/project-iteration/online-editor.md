@@ -45,7 +45,7 @@ tags: [站点建设, 运维, 前端]
 
 ```
 浏览器 /editor 页
-   │  解锁密钥 → session token（存 sessionStorage）
+   │  解锁密钥 → Set-Cookie: docs_session（httpOnly，24h）
    │  tree / read / save / move / delete / category / status
    ▼
 nginx  location ^~ /editor/api/  →  proxy_pass  http://127.0.0.1:9092/docs-api/docs-editor/
@@ -70,12 +70,14 @@ Actions 回调 Steward /deploy/webhook  →  解压部署到 /var/www/docs
 
 ### 接口清单
 
-所有接口挂在 `/docs-api/docs-editor/` 下，除 `unlock` 外都要求 session。
+所有接口挂在 `/docs-api/docs-editor/` 下，除 `unlock` 外都要求登录态。
 
 
 | 接口                 | 方法   | 作用                            |
 | ------------------ | ---- | ----------------------------- |
-| `/unlock`          | POST | 密钥换 24h session token         |
+| `/unlock`          | POST | 密钥换 24h session，Set-Cookie      |
+| `/me`              | GET  | 探活当前登录态，未登录 401                |
+| `/logout`          | POST | 清除 Cookie 并撤销当前 session         |
 | `/status`          | GET  | 查 docs 的 GitHub Actions 流水线状态 |
 | `/tree`            | GET  | 返回分类 + 文章目录树（含元信息）            |
 | `/read`            | GET  | 读取单个文件                        |
@@ -89,10 +91,14 @@ Actions 回调 Steward /deploy/webhook  →  解压部署到 /var/www/docs
 
 ### 鉴权与密钥
 
-密钥存在 Steward 的 `.env`（`STEWARD_DOCS_EDITOR_KEY`），浏览器解锁后拿到随机 session token，后续请求用 `Authorization: Bearer` 带上。
+密钥存在 Steward 的 `.env`（`STEWARD_DOCS_EDITOR_KEY`）。`unlock` 成功后后端下发 `docs_session` Cookie，属性为 `HttpOnly; Secure; SameSite=Lax; Path=/`，有效期 24 小时（本地 http 开发环境不带 `Secure`）。
 
 - 密钥只在 `unlock` 时使用一次；
-- session 24h 过期，存 `sessionStorage`，关浏览器即失效；
+- 浏览器 JS 不接触 token，也不把登录态写进 `sessionStorage` / `localStorage`；请求带 Cookie（跨域 `credentials: 'include'`）；
+- 后端优先读 Cookie，同时兼容 `Authorization: Bearer` 与 `?token=`，避免其他客户端断掉；
+- `unlock` 响应仍返回 `token` 供旧客户端使用，新前端只依赖 Set-Cookie；
+- 前端用 `GET /me` 探活判断登录态，未登录返回 401；登出调用 `POST /logout`，后端清 Cookie 并撤销 session；
+- 跨域 CORS 走 `docs_cors_origins` 白名单（具体 Origin，不用 `*`）并开启 `Access-Control-Allow-Credentials: true`；
 - `/docs-api/` 这个挂载点**不做 open token 校验**，避免把 Steward 的 open token 暴露到浏览器。
 
 ### 写文件 = commit + push

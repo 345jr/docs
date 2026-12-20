@@ -51,7 +51,7 @@ tags: [站点建设, 前端, 后端]
 
 ### 已实现的交互
 
-- 登录复用 `/editor/api/unlock` 与 `docs-private-token`，401 时与私有文档/编辑器一起广播 `docs-private:unauthorized`。
+- 登录复用 `/editor/api/unlock` 与 httpOnly `docs_session` Cookie，401 时与私有文档/编辑器一起广播 `docs-private:unauthorized`。
 - 打开 `/whiteboard` 自动打开最近更新的一块白板；地址栏同步为 `/whiteboard/<文件名>`，刷新/收藏/新标签页都成立。
 - 改动后防抖 **1200ms** 自动保存；侧栏底部状态灯常驻（未保存 / 保存中 / 已保存 / 保存失败 / 别处已修改）。
 - 自动保存**只发增量**：与上次落盘的状态比，只带变化的元素、删除的 id，以及变化了的 `appState`/`files`；增量体积超过整份的 60% 时退回整份。画布没实质变化（只是滚动/选中/hover）时**一个请求都不发**。详见第二节 3。
@@ -74,7 +74,7 @@ tags: [站点建设, 前端, 后端]
 
 ## 二、需要新增的接口
 
-全部挂在 `/docs-api/boards/` 下（对外经 nginx 是 `/editor/api/boards/`），**除 unlock 外都要求 session**，校验方式与私有文档完全一致：`Authorization: Bearer <token>`（也允许 `?token=`）。
+全部挂在 `/docs-api/boards/` 下（对外经 nginx 是 `/editor/api/boards/`），**除 unlock 外都要求 session**，校验方式与私有文档完全一致：读 `docs_session` Cookie（兼容 `Authorization: Bearer <token>` 与 `?token=`）。
 
 :::note[为什么不复用私有文档接口]
 私有文档的 `Save` 硬校验扩展名只允许 `.md`/`.mdx`，而白板是 `.excalidraw`。硬塞进去会污染文档链路（`/tree` 会返回白板，编辑器侧栏点进去会被 Tiptap 当 Markdown 打开）。独立接口 + 独立目录最干净。
@@ -143,7 +143,7 @@ GET /boards/read?path=<相对路径>
 POST /boards/save
 Content-Type: application/json
 Content-Encoding: gzip              # 可选；请求体 > 1KB 时前端会压
-Authorization: Bearer <token>
+Cookie: docs_session=<token>
 
 {
   "path": "架构草图.excalidraw",
@@ -170,7 +170,7 @@ Authorization: Bearer <token>
 - **增量与整份落盘字节完全一致**：服务端两条路径的处理顺序相同（合并 → 外置图片 → 写 `_title` → 原子替换），前端保存成功后用「外置后的原始内容」重建基线即可接着发增量。
 - **`unchanged`**：服务端把最终字节与磁盘当前字节比较，相同则**不写盘、不 bump rev、不重算 `agent.md`**，响应 `unchanged: true`（`rev` 仍是当前值）。前端据此判断「这次保存确实没有改动」。
 - **请求体 gzip**：三种声明方式任选，handler 先解压再走限流（上限卡在解压后的字节数上，防 zip bomb）；未知 `Content-Encoding` 返回 `415`，坏 gzip 返回 `400`。
-  - `POST /boards/save?gzip=1`（**前端用这个**）：不新增任何请求头。api.lopop.top 的 CORS 允许头只有 `Accept, Content-Type, Authorization`，多带一个 `Content-Encoding` 会让浏览器预检失败、保存直接报 CORS。
+  - `POST /boards/save?gzip=1`（**前端用这个**）：不新增任何请求头。浏览器跨域走 `credentials: 'include'`，CORS 白名单会回显请求头。
   - `Content-Type: application/gzip`：同样是允许头里的字段，可用于不便改 URL 的客户端。
   - `Content-Encoding: gzip`：服务端仍支持，但浏览器跨域场景不能用（同上，预检会被拒）。
 - 解压只读到「JSON 文档完整」为止，不强制校验 gzip 尾部 CRC：body 被截断但 JSON 已完整时照常保存（内容无损），中段损坏则 `400`。要发就发完整的 gzip，客户端别在流末尾截断。
@@ -202,7 +202,7 @@ Content-Type: image/png
 
 ```
 GET /boards/blob/<sha256>.<ext>
-Authorization: Bearer <token>
+Cookie: docs_session=<token>
 
 → 200 原始字节，Content-Type 为图片类型
   Cache-Control: private, max-age=31536000, immutable
@@ -210,7 +210,7 @@ Authorization: Bearer <token>
 
 - 引用格式 `r2:<64 位小写 hex>.<ext>`，对象键 `<BOARD_R2_PREFIX>/<sha>.<ext>`，默认前缀 `blobs`。同一张图只存一份（先 HEAD，已有就不再 PUT）。
 - 接受 png / jpeg / gif / webp / svg。单张上限 8 MB，超出 `413`。类型对不上、或文件名不是这个格式，返回 `400`。
-- 桶保持私有。浏览器不能把 token 塞进 `<img src>`，所以前端 `fetch` 带 Bearer，转回 data URL 再交给画布。不要给这个桶开公共域名。
+- 桶保持私有。浏览器不能把 token 塞进 `<img src>`，所以前端 `fetch` 自动带 Cookie，转回 data URL 再交给画布。不要给这个桶开公共域名。
 - 环境变量（只放 steward 的 `.env`，不进仓库）：`BOARD_R2_ACCOUNT_ID`、`BOARD_R2_ACCESS_KEY_ID`、`BOARD_R2_SECRET_ACCESS_KEY`、`BOARD_R2_BUCKET`、`BOARD_R2_PREFIX`。前四项缺任何一个，功能关闭。
 - 前端在画布改动时就后台上传，自动保存的正文因此很小。关标签页的 `keepalive` 请求大约只有 64KB，来不及上传的部分由服务端保存时再外置。
 
