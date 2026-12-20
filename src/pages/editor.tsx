@@ -39,6 +39,7 @@ import {
 } from '../utils/privateClient';
 import type {FileEntry} from '../types/privateTypes';
 import {API_ORIGIN} from '../utils/apiOrigin';
+import {PRIVATE_TOKEN_KEY, UNAUTHORIZED_EVENT} from '../utils/privateAuth';
 import type {
   ArticleEditorProps,
   ArticleMeta,
@@ -81,7 +82,6 @@ function errMsg(e: unknown): string {
 }
 
 const API = `${API_ORIGIN}/docs-api/docs-editor`;
-const UNAUTHORIZED_EVENT = 'docs-editor:unauthorized';
 
 type ApiOptions = {
   method?: string;
@@ -102,8 +102,8 @@ async function api(path: string, options: ApiOptions = {}): Promise<any> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && path !== '/unlock' && typeof window !== 'undefined') {
-      if (sessionStorage.getItem('docs-editor-token')) {
-        sessionStorage.removeItem('docs-editor-token');
+      if (sessionStorage.getItem(PRIVATE_TOKEN_KEY)) {
+        sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
         window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
       }
     }
@@ -525,7 +525,7 @@ function Login({onLogin}: LoginProps) {
       title="在线编辑"
       onSubmit={async (key) => {
         const {token} = await api('/unlock', {method: 'POST', body: {key}});
-        sessionStorage.setItem('docs-editor-token', token);
+        sessionStorage.setItem(PRIVATE_TOKEN_KEY, token);
         onLogin(token);
         toast.success('已进入');
       }}
@@ -2242,7 +2242,7 @@ export default function EditorPage() {
 
   useEffect(() => {
     setMounted(true);
-    setToken(sessionStorage.getItem('docs-editor-token'));
+    setToken(sessionStorage.getItem(PRIVATE_TOKEN_KEY));
   }, []);
 
   useEffect(() => {
@@ -2316,7 +2316,7 @@ export default function EditorPage() {
   }, [dirty]);
 
   const exitEdit = () => {
-    sessionStorage.removeItem('docs-editor-token');
+    sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
     setToken(null);
     setSelected(null);
     setDraft(null);

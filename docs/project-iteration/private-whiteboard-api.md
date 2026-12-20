@@ -51,7 +51,7 @@ tags: [站点建设, 前端, 后端]
 
 ### 已实现的交互
 
-- 登录复用 `/editor/api/unlock` 与 `docs-editor-token`，401 时与私有文档/编辑器一起广播 `docs-editor:unauthorized`。
+- 登录复用 `/editor/api/unlock` 与 `docs-private-token`，401 时与私有文档/编辑器一起广播 `docs-private:unauthorized`。
 - 打开 `/whiteboard` 自动打开最近更新的一块白板；地址栏同步为 `/whiteboard/<文件名>`，刷新/收藏/新标签页都成立。
 - 改动后防抖 **1200ms** 自动保存；侧栏底部状态灯常驻（未保存 / 保存中 / 已保存 / 保存失败 / 别处已修改）。
 - 自动保存**只发增量**：与上次落盘的状态比，只带变化的元素、删除的 id，以及变化了的 `appState`/`files`；增量体积超过整份的 60% 时退回整份。画布没实质变化（只是滚动/选中/hover）时**一个请求都不发**。详见第二节 3。

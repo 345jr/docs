@@ -20,7 +20,6 @@ import SaveIndicator from '../components/board/SaveIndicator';
 import CanvasLoading from '../components/board/CanvasLoading';
 import {
   ConflictError,
-  UNAUTHORIZED_EVENT,
   createBoard,
   deleteBoard,
   fetchBoards,
@@ -33,6 +32,7 @@ import {
   saveBoardScene,
   unlock,
 } from '../utils/boardClient';
+import {UNAUTHORIZED_EVENT} from '../utils/privateAuth';
 import {
   externalizeFiles,
   externalizeFilesCached,

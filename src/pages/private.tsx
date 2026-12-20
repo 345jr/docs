@@ -22,9 +22,9 @@ import {
   fetchTree,
   getToken,
   readDoc,
-  UNAUTHORIZED_EVENT,
   unlock,
 } from '../utils/privateClient';
+import {UNAUTHORIZED_EVENT} from '../utils/privateAuth';
 import type {
   CategoryIndexProps,
   Crumb,

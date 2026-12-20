@@ -40,7 +40,7 @@ TS 6.0 起 `noImplicitAny` 默认开启（与有无 tsconfig 无关），`src/` 
 
 ## 私有白板
 
-`/whiteboard` 是 Excalidraw（`@excalidraw/excalidraw`，**版本锁死** 0.18.1）做的私有白板，与私有文档共用同一把密钥和 `docs-editor-token`。后端接口约定见 `docs/project-iteration/private-whiteboard-api.md`。
+`/whiteboard` 是 Excalidraw（`@excalidraw/excalidraw`，**版本锁死** 0.18.1）做的私有白板，与私有文档共用同一把密钥和 `docs-private-token`。后端接口约定见 `docs/project-iteration/private-whiteboard-api.md`。
 
 四个必须记住的点：
 

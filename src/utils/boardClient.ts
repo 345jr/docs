@@ -13,14 +13,12 @@ import type {
 } from '../types/boardTypes';
 import {API_ORIGIN} from './apiOrigin';
 import {normalizeGroups} from './boardLayout';
+import {PRIVATE_TOKEN_KEY, UNAUTHORIZED_EVENT} from './privateAuth';
 
 const API = `${API_ORIGIN}/docs-api/boards`;
-const TOKEN_KEY = 'docs-editor-token';
-
-export const UNAUTHORIZED_EVENT = 'docs-editor:unauthorized';
 
 export function getToken(): string | null {
-  return sessionStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(PRIVATE_TOKEN_KEY);
 }
 
 export async function unlock(key: string): Promise<string> {
@@ -31,7 +29,7 @@ export async function unlock(key: string): Promise<string> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  sessionStorage.setItem(TOKEN_KEY, data.token);
+  sessionStorage.setItem(PRIVATE_TOKEN_KEY, data.token);
   return data.token;
 }
 
@@ -58,7 +56,7 @@ async function call(path: string, options: CallOptions = {}): Promise<any> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401) {
-      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     if (res.status === 409 && typeof data.rev === 'number') {
@@ -92,7 +90,7 @@ function authHeaders(): Record<string, string> {
 
 function rejectUnauthorized(status: number): void {
   if (status !== 401) return;
-  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(PRIVATE_TOKEN_KEY);
   window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
 }
 
