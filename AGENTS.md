@@ -4,7 +4,7 @@
 
 ## 部署流程
 
-- 推送到 GitHub `main` 分支后，由 GitHub Actions（`.github/workflows/deploy.yml`）自动执行 `npm ci` + `npm run build`，打包成 `docs-web.zip` 发布到 `docs-latest` release，再回调 Steward；Steward 下载 release 解压部署到远端服务器的 `/var/www/docs`，并通过 Telegram 通知部署结果。
+- 推送到 GitHub `main` 后，`.github/workflows/deploy.yml` 先派给 MyOps 公司机构建（`docs-web` 食谱）；公司机离线、超时或基建失败才回退 GitHub Actions。`npm ci` + `npm run build` 的产物打成 `docs-web.zip`，由 MyOps 发 `docs-v0.<run>` / `docs-latest` Release 并部署到 `/var/www/docs`，Telegram 通知结果。
 - 构建和部署基本都在远端完成，本地不需要保留 `node_modules/`、`build/`、`.docusaurus/`。
 - 如需本地预览：先 `npm ci`，再 `npm start`（开发）或 `npm run build`（生产构建，会检查坏链）。
 
@@ -40,7 +40,7 @@ TS 6.0 起 `noImplicitAny` 默认开启（与有无 tsconfig 无关），`src/` 
 
 ## 私有白板
 
-`/whiteboard` 是 Excalidraw（`@excalidraw/excalidraw`，**版本锁死** 0.18.1）做的私有白板，与私有文档共用同一把密钥和 httpOnly `docs_session` Cookie 登录态。后端接口约定见 `docs/project-iteration/private-whiteboard-api.md`。
+`/whiteboard` 是 Excalidraw（`@excalidraw/excalidraw`，**版本锁死** 0.18.1）做的私有白板，与私有文档共用同一把密钥和 httpOnly `docs_session` Cookie 登录态。后端接口与存储实现以 steward 代码为准（`internal/privateboards/`、`internal/handlers/privateboards.go`）。
 
 四个必须记住的点：
 
