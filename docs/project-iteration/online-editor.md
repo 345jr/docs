@@ -53,9 +53,9 @@ nginx  location ^~ /editor/api/  →  proxy_pass  http://127.0.0.1:9092/docs-api
 Steward  internal/docseditor + internal/handlers/docseditor.go
    │  写文件 + git commit + git push（复用 gitstatus collector）
    ▼
-GitHub 仓库 pushes → Actions 构建 → docs-latest release
-   ▼
-Actions 回调 Steward /deploy/webhook  →  解压部署到 /var/www/docs
+GitHub 仓库 pushes → Actions 先问 MyOps：公司机在线吗？
+   ├─ 在线：公司机构建 → MyOps 发布 docs-latest release → 部署到 /var/www/docs
+   └─ 离线 / 超时：Actions 自己构建 → docs-latest release → 回调 MyOps 部署
 ```
 
 分工很清楚：**前端只做编辑体验，后端只做「落盘 + 推送」，构建部署走原链路。**
@@ -220,7 +220,7 @@ docs 的 workflow 配了 `concurrency: cancel-in-progress: true`。如果在上�
 ## 六、部署链路
 
 1. Steward 后端推送 → `backend.yml` 构建 `steward-backend.zip` → 回调 `/deploy/webhook` 自更新。
-2. 前端/文档推送 → `deploy.yml` 构建 → 发布 `docs-latest` release → 回调 Steward，解压到 `/var/www/docs`。
+2. 前端/文档推送 → `deploy.yml` 优先派给公司机构建（离线或超时回退 GitHub Actions）→ 发布 `docs-latest` release → 解压部署到 `/var/www/docs`。
 3. nginx 的 `docs.lopop.top` vhost 增加：
 
 ```nginx
