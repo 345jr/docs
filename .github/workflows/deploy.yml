@@ -21,25 +21,143 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Record Start
+        id: start
+        run: echo "ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
+
+      - name: Try Company Builder
+        id: company
+        if: github.event_name != 'pull_request'
+        env:
+          MYOPS_BUILD_URL: https://steward.lopop.top/deploy/build
+          MYOPS_BUILD_TOKEN: ${{ secrets.MYOPS_BUILD_TOKEN }}
+          BUILD_PROJECT: docs
+          BUILD_REF: ${{ github.sha }}
+          BUILD_RUN: ${{ github.run_number }}
+          TRIGGERED_AT: ${{ github.event.head_commit.timestamp }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.error, urllib.request
+
+          base = os.environ['MYOPS_BUILD_URL'].rstrip('/')
+          token = os.environ['MYOPS_BUILD_TOKEN']
+          project = os.environ['BUILD_PROJECT']
+          ref = os.environ['BUILD_REF']
+          run = int(os.environ['BUILD_RUN'])
+          triggered = os.environ.get('TRIGGERED_AT') or time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+
+          def out(key, value):
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                  f.write(f'{key}={value}\n')
+
+          def request(method, path, payload=None, timeout=20):
+              data = None
+              headers = {'Authorization': f'Bearer {token}', 'Accept': 'application/json', 'User-Agent': 'steward-ci/1'}
+              if payload is not None:
+                  data = json.dumps(payload).encode()
+                  headers['Content-Type'] = 'application/json'
+              req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout) as resp:
+                      raw = resp.read().decode()
+                      return resp.status, json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raw = e.read().decode(errors='replace')
+                  return e.code, {'error': raw}
+
+          def fallback(reason):
+              print(f'Company builder unavailable, falling back to GitHub Actions: {reason}', flush=True)
+              out('mode', 'github')
+              sys.exit(0)
+
+          def cancel(build_id):
+              try:
+                  request('POST', f'/jobs/{build_id}/cancel', {}, timeout=10)
+              except Exception:
+                  pass
+
+          try:
+              status, data = request('POST', '/dispatch', {
+                  'project': project, 'ref': ref, 'run': run, 'triggered_at': triggered,
+              })
+          except Exception as e:
+              fallback(f'dispatch error: {e}')
+          if status not in (200, 202) or data.get('mode') != 'company':
+              fallback(f'dispatch response {status}: {data}')
+          build_id = data.get('build_id')
+          if not build_id:
+              fallback('dispatch returned no build id')
+          print(f'Company build dispatched: {build_id}', flush=True)
+
+          started = time.time()
+          last_status = None
+          errors = 0
+          while True:
+              elapsed = time.time() - started
+              try:
+                  status, job = request('GET', f'/jobs/{build_id}', timeout=15)
+                  if status == 200 and isinstance(job, dict):
+                      errors = 0
+                      state = job.get('status')
+                      if state != last_status:
+                          print(f'Company build status: {state}', flush=True)
+                          last_status = state
+                      if state == 'success':
+                          out('mode', 'company')
+                          out('build_id', build_id)
+                          print(f'Company build succeeded in {elapsed:.1f}s; MyOps publishes the release and deploys.', flush=True)
+                          sys.exit(0)
+                      if state == 'failed':
+                          reason = job.get('error') or 'company build failed'
+                          out('mode', 'company')
+                          out('build_id', build_id)
+                          print(f'Company build failed: {reason}', flush=True)
+                          sys.exit(1)
+                      if state == 'infra_failed':
+                          fallback(f"company builder infrastructure failure: {job.get('error') or 'unknown'}")
+                      if elapsed > 540:
+                          request('POST', f'/jobs/{build_id}/fail', {'infra': True, 'error': 'actions polling timed out'}, timeout=15)
+                          cancel(build_id)
+                          fallback(f'company build did not finish within {int(elapsed)}s')
+                  else:
+                      errors += 1
+              except Exception as e:
+                  errors += 1
+                  print(f'Polling error ({errors}): {e}', flush=True)
+              if errors >= 15 and last_status is None:
+                  cancel(build_id)
+                  fallback('could not poll company build status')
+              if errors >= 60:
+                  cancel(build_id)
+                  fallback('lost contact with MyOps while polling company build')
+              time.sleep(2)
+          PY
+
+
       - name: Setup Node
+        if: steps.company.outputs.mode != 'company'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
+        if: steps.company.outputs.mode != 'company'
         run: npm ci
 
       - name: Build site
+        if: steps.company.outputs.mode != 'company'
         run: npm run build
 
       - name: Package
+        if: steps.company.outputs.mode != 'company'
         run: |
           cd build
           zip -r ../docs-web.zip .
           ls -la ../docs-web.zip
 
       - name: Create Release
+        if: github.event_name != 'pull_request' && steps.company.outputs.mode != 'company'
         run: |
           gh release delete docs-latest --repo ${{ github.repository }} --yes 2>/dev/null || true
           gh release create docs-latest \
@@ -58,8 +176,13 @@ jobs:
           PAYLOAD
 
       - name: Notify Steward
-        if: always()
+        if: always() && github.event_name != 'pull_request' && steps.company.outputs.mode != 'company'
         run: |
+          TRIGGERED_AT="${{ github.event.head_commit.timestamp }}"
+          if [ -z "$TRIGGERED_AT" ]; then
+            TRIGGERED_AT="${{ steps.start.outputs.ts }}"
+          fi
+
           STATUS=""
           REASON=""
           if [ "${{ job.status }}" != "success" ]; then
@@ -70,4 +193,4 @@ jobs:
           curl -s -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}" \
             -H "Authorization: Bearer ${{ secrets.DEPLOY_TOKEN }}" \
             -H "Content-Type: application/json" \
-            -d "{\"project\":\"docs\",\"status\":\"${STATUS}\",\"reason\":\"${REASON}\",\"ref\":\"${{ github.sha }}\"}" || true
+            -d "{\"project\":\"docs\",\"status\":\"${STATUS}\",\"reason\":\"${REASON}\",\"ref\":\"${{ github.sha }}\",\"triggered_at\":\"${TRIGGERED_AT}\",\"builder\":\"github\"}" || true
