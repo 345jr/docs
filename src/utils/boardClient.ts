@@ -4,6 +4,7 @@ import type {
 } from '../utils/boardPatch';
 import type {
   BoardGroup,
+  BoardInfo,
   BoardLayout,
   BoardPayload,
   BoardSummary,
@@ -61,6 +62,11 @@ export function readBoard(path: string, files?: 'ref'): Promise<BoardPayload> {
   const q = new URLSearchParams({path});
   if (files) q.set('files', files);
   return call(`/read?${q.toString()}`);
+}
+
+export function fetchBoardInfo(path: string): Promise<BoardInfo> {
+  const q = new URLSearchParams({path});
+  return call(`/info?${q.toString()}`);
 }
 
 function rejectUnauthorized(status: number): void {

@@ -108,6 +108,16 @@ function IconPencil() {
   );
 }
 
+function IconInfo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.8" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M8 7.2v3.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="8" cy="5.1" r="0.85" fill="currentColor" />
+    </svg>
+  );
+}
+
 function IconTrash() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -168,6 +178,7 @@ function sectionIdOf(sections: Section[], path: string): string | null {
 
 type RowHandlers = {
   onSelect: (board: BoardSummary) => void;
+  onInfo: (board: BoardSummary) => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
   onMove: (board: BoardSummary, groupId: string) => void;
@@ -307,6 +318,14 @@ function RowShell({
 
               <ContextMenu.Separator className={styles.menuSeparator} />
 
+              <ContextMenu.Item
+                className={styles.menuItem}
+                onClick={() => handlers.onInfo(board)}>
+                <span className={styles.menuIcon}>
+                  <IconInfo />
+                </span>
+                <span className={styles.menuLabel}>属性</span>
+              </ContextMenu.Item>
               <ContextMenu.Item
                 className={styles.menuItem}
                 onClick={() => handlers.onRename(board)}>
@@ -457,6 +476,7 @@ export default function BoardList({
   onSelect,
   onCreate,
   onFit,
+  onInfo,
   onRename,
   onDelete,
   onLayoutChange,
@@ -544,11 +564,12 @@ export default function BoardList({
   const handlers: RowHandlers = useMemo(
     () => ({
       onSelect: (board) => onSelect(board.path),
+      onInfo,
       onRename,
       onDelete,
       onMove: moveBoard,
     }),
-    [onSelect, onRename, onDelete, moveBoard],
+    [onSelect, onInfo, onRename, onDelete, moveBoard],
   );
 
   const handleDragStart = ({active}: DragStartEvent) => {

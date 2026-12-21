@@ -28,6 +28,19 @@ export type BoardSummary = {
   group?: string;
 };
 
+export type BoardInfo = {
+  path: string;
+  title: string;
+  rev: number;
+  created_at: string;
+  updated_at: string;
+  human_bytes: number;
+  agent_bytes: number;
+  disk_bytes: number;
+  elements: number;
+  images: number;
+};
+
 export type BoardPayload = {
   path: string;
   title: string;
@@ -74,6 +87,7 @@ export type BoardListProps = {
   onSelect: (path: string) => void;
   onCreate: () => void;
   onFit: () => void;
+  onInfo: (board: BoardSummary) => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
   onLayoutChange: (layout: BoardLayout) => void;

@@ -16,6 +16,7 @@ import {Dialog} from '@base-ui/react/dialog';
 import toast, {Toaster} from 'react-hot-toast';
 import LoginForm from '../components/LoginForm';
 import BoardList from '../components/board/BoardList';
+import BoardInfoModal from '../components/board/BoardInfoModal';
 import SaveIndicator from '../components/board/SaveIndicator';
 import CanvasLoading from '../components/board/CanvasLoading';
 import {
@@ -338,6 +339,7 @@ function MobileBoardMenu({
         onFit();
         mobileSidebar.toggle();
       }}
+      onInfo={noopBoard}
       onRename={noopBoard}
       onDelete={noopBoard}
       onLayoutChange={noopLayout}
@@ -367,6 +369,7 @@ export default function WhiteboardPage(): React.ReactNode {
   const [dialogBusy, setDialogBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BoardSummary | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [infoTarget, setInfoTarget] = useState<BoardSummary | null>(null);
   const [canvasLoaded, setCanvasLoaded] = useState(false);
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [syncTick, setSyncTick] = useState(0);
@@ -385,6 +388,9 @@ export default function WhiteboardPage(): React.ReactNode {
   const lastDeleteRef = useRef<BoardSummary | null>(null);
   if (deleteTarget) lastDeleteRef.current = deleteTarget;
   const shownDelete = deleteTarget ?? lastDeleteRef.current;
+  const lastInfoRef = useRef<BoardSummary | null>(null);
+  if (infoTarget) lastInfoRef.current = infoTarget;
+  const shownInfo = infoTarget ?? lastInfoRef.current;
 
   const pendingRef = useRef<{change: CanvasChange; title: string} | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -1274,6 +1280,7 @@ export default function WhiteboardPage(): React.ReactNode {
                 onFit={() => {
                   apiRef.current?.scrollToContent(undefined, {fitToContent: true});
                 }}
+                onInfo={(b) => setInfoTarget(b)}
                 onRename={(b) => setDialog({mode: 'rename', board: b})}
                 onDelete={(b) => setDeleteTarget(b)}
                 onLayoutChange={(layout) => void handleLayoutChange(layout)}
@@ -1373,6 +1380,11 @@ export default function WhiteboardPage(): React.ReactNode {
               if (dialog?.mode === 'rename') void handleRename(title);
               else void handleCreate(title);
             }}
+          />
+          <BoardInfoModal
+            open={infoTarget !== null}
+            board={shownInfo}
+            onCancel={() => setInfoTarget(null)}
           />
           <DeleteBoardDialog
             open={deleteTarget !== null}

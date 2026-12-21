@@ -71,6 +71,7 @@ tags: [站点建设, 前端, 后端]
 - loading 有 320ms 最短展示时间，避免 `readBoard` 一帧返回时 loading 还没浮现就被撤掉。
 - 导航栏的「私有文档 / 在线编辑 / 白板」用 `custom-sectionLink`（`src/components/SectionLink`）：已在该栏目内时点击不跳转，避免白板页被重置成 `/whiteboard` 再重开一遍画布。
 - 单板内容超过 16 MB 时前端直接拦截并提示，不发请求。
+- 侧栏右键菜单有「属性」，弹窗展示人看版 / Agent 看版大小、磁盘占用、图片张数、创建时间与最近编辑时间。
 
 ## 二、需要新增的接口
 
@@ -134,6 +135,33 @@ GET /boards/read?path=<相对路径>
 - 默认会把场景里的 `r2:` 图片引用还原成 `data:` URL，旧前端不用改。`?files=ref` 返回磁盘上的瘦身 JSON，新前端自己用 `/boards/blob` 拉图片。图床暂时不可用时，还原失败的那张留着引用，其余内容照常返回。
 - `rev` 是服务端维护的写入序号，从 1 开始，每次成功保存 +1。索引落在 `data/private-boards/.revs.json`（点开头，不会被当成白板列出），**进程重启不丢**——否则 steward 每次自更新都会让正在编辑的标签页撞一次假冲突，而「载入最新」会把未保存的改动丢掉。
 - 路径不存在返回 `404`。
+
+### 2b. 属性
+
+```
+GET /boards/info?path=<相对路径>
+```
+
+响应 `200`（侧栏右键「属性」弹窗的数据源）：
+
+```json
+{
+  "path": "架构草图.excalidraw",
+  "title": "架构草图",
+  "rev": 7,
+  "created_at": "2026-12-21T01:07:31Z",
+  "updated_at": "2026-12-21T01:07:31Z",
+  "human_bytes": 46611,
+  "agent_bytes": 5726,
+  "disk_bytes": 52400,
+  "elements": 43,
+  "images": 1
+}
+```
+
+- `human_bytes`：`board.excalidraw` 的大小；`agent_bytes`：`agent.md` 的大小（没生成时为 0）；`disk_bytes`：白板目录全部文件大小之和（图片存 R2，不计入）。
+- `elements` / `images`：场景里未删除的元素总数 / `type: "image"` 的元素数。
+- `created_at` 记在白板目录的 `.meta.json` 里（保存用临时文件 + rename 整份替换，文件 birth time 会刷新，不能靠它）；`updated_at` 取 `board.excalidraw` 的修改时间。
 
 ### 3. 保存
 
