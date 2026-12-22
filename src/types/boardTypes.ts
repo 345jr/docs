@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import type {Scene} from '../utils/boardPatch';
+import type {HistoryHint} from '../types/boardHistoryTypes';
 
 export type BoardGroup = {
   id: string;
@@ -26,10 +27,15 @@ export type BoardSummary = {
   updated_at: string;
   featured?: boolean;
   group?: string;
+  board_id?: string;
 };
 
 export type BoardInfo = {
   path: string;
+  board_id?: string;
+  history_available?: boolean;
+  first_rev?: number;
+  projection_error?: string;
   title: string;
   rev: number;
   created_at: string;
@@ -43,6 +49,9 @@ export type BoardInfo = {
 
 export type BoardPayload = {
   path: string;
+  board_id?: string;
+  history_available?: boolean;
+  first_rev?: number;
   title: string;
   content: string;
   rev: number;
@@ -67,11 +76,16 @@ export type RenameBoardArgs = {
   path: string;
   newPath: string;
   title?: string;
+  boardId?: string;
+  requestId?: string;
+  history?: HistoryHint;
 };
 
 export type CreateBoardArgs = {
   path: string;
   title?: string;
+  requestId?: string;
+  history?: HistoryHint;
 };
 
 export type BoardListProps = {
@@ -111,6 +125,8 @@ export type BoardCanvasProps = {
   onError?: (message: string) => void;
   hidden?: boolean;
   readOnly?: boolean;
+  onViewport?: (appState: Record<string, unknown>) => void;
+  initialViewport?: Record<string, unknown> | null;
 };
 
 export type ExcalidrawApi = {

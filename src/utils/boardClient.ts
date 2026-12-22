@@ -12,6 +12,18 @@ import type {
   CreateBoardArgs,
   RenameBoardArgs,
 } from '../types/boardTypes';
+import type {
+  HistoryDeletedPage,
+  HistoryDiff,
+  HistoryEntriesPage,
+  HistoryFilter,
+  HistoryHint,
+  HistoryPage,
+  HistoryReadResult,
+  HistoryStats,
+  RestoreResult,
+  TrashPage,
+} from '../types/boardHistoryTypes';
 import {API_ORIGIN} from './apiOrigin';
 import {normalizeGroups} from './boardLayout';
 import {UNAUTHORIZED_EVENT} from './privateAuth';
@@ -20,11 +32,25 @@ const API = `${API_ORIGIN}/docs-api/boards`;
 
 export class ConflictError extends Error {
   readonly rev: number;
+  readonly code?: string;
 
-  constructor(rev: number) {
+  constructor(rev: number, code?: string) {
     super('这份白板在别处被修改过');
     this.name = 'ConflictError';
     this.rev = rev;
+    this.code = code;
+  }
+}
+
+export class BoardApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'BoardApiError';
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -43,9 +69,9 @@ async function call(path: string, options: CallOptions = {}): Promise<any> {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     if (res.status === 409 && typeof data.rev === 'number') {
-      throw new ConflictError(data.rev);
+      throw new ConflictError(data.rev, data.code);
     }
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw new BoardApiError(data.error || `HTTP ${res.status}`, res.status, data.code);
   }
   return data;
 }
@@ -111,6 +137,11 @@ export type SaveResult = {
   updated_at: string;
   size: number;
   unchanged: boolean;
+  board_id?: string;
+  path?: string;
+  group_id?: string;
+  warning?: string;
+  history_available?: boolean;
 };
 
 const GZIP_MIN_BYTES = 1024;
@@ -143,9 +174,9 @@ async function post(path: string, body: unknown): Promise<SaveResult> {
   if (!res.ok) {
     rejectUnauthorized(res.status);
     if (res.status === 409 && typeof data.rev === 'number') {
-      throw new ConflictError(data.rev);
+      throw new ConflictError(data.rev, data.code);
     }
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw new BoardApiError(data.error || `HTTP ${res.status}`, res.status, data.code);
   }
   return data;
 }
@@ -155,12 +186,18 @@ export function saveBoardPatch(args: {
   title: string;
   baseRev: number;
   patch: BoardPatch;
+  boardId?: string;
+  requestId?: string;
+  history?: HistoryHint;
 }): Promise<SaveResult> {
   return post('/save', {
     path: args.path,
     title: args.title,
     base_rev: args.baseRev,
     patch: args.patch,
+    board_id: args.boardId || undefined,
+    request_id: args.requestId || undefined,
+    history: args.history || undefined,
   });
 }
 
@@ -169,12 +206,18 @@ export function saveBoardScene(args: {
   title: string;
   baseRev: number;
   scene: Scene;
+  boardId?: string;
+  requestId?: string;
+  history?: HistoryHint;
 }): Promise<SaveResult> {
   return post('/save', {
     path: args.path,
     title: args.title,
     base_rev: args.baseRev,
     scene: args.scene,
+    board_id: args.boardId || undefined,
+    request_id: args.requestId || undefined,
+    history: args.history || undefined,
   });
 }
 
@@ -188,22 +231,213 @@ export function saveBoardKeepalive(body: unknown): void {
   }).catch(() => undefined);
 }
 
-export function createBoard({path, title}: CreateBoardArgs): Promise<BoardPayload> {
-  return call('/create', {method: 'POST', body: {path, title}});
+export function createBoard({
+  path,
+  title,
+  requestId,
+  history,
+}: CreateBoardArgs): Promise<BoardPayload> {
+  return call('/create', {
+    method: 'POST',
+    body: {path, title, request_id: requestId, history},
+  });
 }
 
-export function renameBoard({path, newPath, title}: RenameBoardArgs): Promise<{
+export function renameBoard({
+  path,
+  newPath,
+  title,
+  boardId,
+  requestId,
+  history,
+}: RenameBoardArgs): Promise<{
   ok: boolean;
   path: string;
 }> {
   return call('/rename', {
     method: 'POST',
-    body: {path, new_path: newPath, title},
+    body: {
+      path,
+      new_path: newPath,
+      title,
+      board_id: boardId,
+      request_id: requestId,
+      history,
+    },
   });
 }
 
-export function deleteBoard(path: string): Promise<{ok: boolean}> {
-  return call('/delete', {method: 'POST', body: {path}});
+export function deleteBoard(args: {
+  path: string;
+  boardId?: string;
+  baseRev?: number;
+  requestId?: string;
+}): Promise<{ok: boolean; board_id?: string}> {
+  return call('/delete', {
+    method: 'POST',
+    body: {
+      path: args.path,
+      board_id: args.boardId || undefined,
+      base_rev: typeof args.baseRev === 'number' ? args.baseRev : undefined,
+      request_id: args.requestId || undefined,
+    },
+  });
+}
+
+export function fetchHistory(args: {
+  boardId: string;
+  cursor?: string;
+  limit?: number;
+  filter?: HistoryFilter;
+}): Promise<HistoryPage> {
+  const q = new URLSearchParams({board_id: args.boardId});
+  if (args.cursor) q.set('cursor', args.cursor);
+  if (args.limit) q.set('limit', String(args.limit));
+  if (args.filter) q.set('filter', args.filter);
+  return call(`/history?${q.toString()}`);
+}
+
+export function fetchHistoryEntries(args: {
+  boardId: string;
+  groupId: string;
+  cursor?: string;
+  limit?: number;
+}): Promise<HistoryEntriesPage> {
+  const q = new URLSearchParams({board_id: args.boardId, group_id: args.groupId});
+  if (args.cursor) q.set('cursor', args.cursor);
+  if (args.limit) q.set('limit', String(args.limit));
+  return call(`/history/entries?${q.toString()}`);
+}
+
+export function readHistoryVersion(args: {
+  boardId: string;
+  rev: number;
+  files?: 'ref';
+}): Promise<HistoryReadResult> {
+  const q = new URLSearchParams({board_id: args.boardId, rev: String(args.rev)});
+  if (args.files) q.set('files', args.files);
+  return call(`/history/read?${q.toString()}`);
+}
+
+export function fetchHistoryDiff(args: {
+  boardId: string;
+  fromRev: number;
+  toRev?: number;
+}): Promise<HistoryDiff> {
+  const q = new URLSearchParams({
+    board_id: args.boardId,
+    from_rev: String(args.fromRev),
+  });
+  if (args.toRev) q.set('to_rev', String(args.toRev));
+  return call(`/history/diff?${q.toString()}`);
+}
+
+export function fetchDeletedEvents(args: {
+  boardId: string;
+  cursor?: string;
+  limit?: number;
+}): Promise<HistoryDeletedPage> {
+  const q = new URLSearchParams({board_id: args.boardId});
+  if (args.cursor) q.set('cursor', args.cursor);
+  if (args.limit) q.set('limit', String(args.limit));
+  return call(`/history/deleted?${q.toString()}`);
+}
+
+export function setHistoryBookmark(args: {
+  boardId: string;
+  rev: number;
+  name?: string;
+  cancel?: boolean;
+}): Promise<{ok: boolean; bookmark?: {rev: number; name: string} | null}> {
+  return call('/history/bookmark', {
+    method: 'POST',
+    body: {
+      board_id: args.boardId,
+      rev: args.rev,
+      name: args.name || '',
+      cancel: !!args.cancel,
+    },
+  });
+}
+
+export function restoreHistory(args: {
+  boardId: string;
+  baseRev: number;
+  sourceRev: number;
+  requestId: string;
+  mode: 'full' | 'selected';
+  elementIds?: string[];
+  conflict?: 'skip' | 'copy';
+  history?: HistoryHint;
+}): Promise<RestoreResult> {
+  return call('/history/restore', {
+    method: 'POST',
+    body: {
+      board_id: args.boardId,
+      base_rev: args.baseRev,
+      source_rev: args.sourceRev,
+      request_id: args.requestId,
+      mode: args.mode,
+      element_ids: args.elementIds,
+      conflict: args.conflict,
+      history: args.history,
+    },
+  });
+}
+
+export function copyHistoryVersion(args: {
+  boardId: string;
+  sourceRev: number;
+  title: string;
+  path: string;
+  requestId: string;
+  history?: HistoryHint;
+}): Promise<BoardPayload> {
+  return call('/history/copy', {
+    method: 'POST',
+    body: {
+      board_id: args.boardId,
+      source_rev: args.sourceRev,
+      title: args.title,
+      path: args.path,
+      request_id: args.requestId,
+      history: args.history,
+    },
+  });
+}
+
+export function fetchHistoryStats(boardId: string): Promise<HistoryStats> {
+  const q = new URLSearchParams({board_id: boardId});
+  return call(`/history/stats?${q.toString()}`);
+}
+
+export function fetchTrash(cursor?: string, limit = 30): Promise<TrashPage> {
+  const q = new URLSearchParams();
+  if (cursor) q.set('cursor', cursor);
+  q.set('limit', String(limit));
+  return call(`/trash?${q.toString()}`);
+}
+
+export function restoreTrash(args: {
+  boardId: string;
+  expectedRev: number;
+  requestId: string;
+  newPath?: string;
+}): Promise<{
+  ok: boolean;
+  board_id?: string;
+  path?: string;
+  rev?: number;
+}> {
+  return call('/trash/restore', {
+    method: 'POST',
+    body: {
+      board_id: args.boardId,
+      expected_rev: args.expectedRev,
+      request_id: args.requestId,
+      new_path: args.newPath || undefined,
+    },
+  });
 }
 
 export async function saveBoardLayout(layout: BoardLayout): Promise<BoardLayout> {

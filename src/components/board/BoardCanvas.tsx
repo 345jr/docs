@@ -113,6 +113,8 @@ export default function BoardCanvas({
   onError,
   hidden = false,
   readOnly = false,
+  onViewport,
+  initialViewport,
 }: BoardCanvasProps): React.ReactNode {
   const assets = usePluginData('excalidraw-assets') as AssetsData;
   const stylesheetHref = useBaseUrl(assets.stylesheet);
@@ -168,7 +170,14 @@ export default function BoardCanvas({
   }, [ready, mod, issue, report]);
 
   const initialRef = useRef<Record<string, unknown> | null>(null);
-  if (initialRef.current === null) initialRef.current = toInitialData(content);
+  if (initialRef.current === null) {
+    const base = toInitialData(content);
+    if (initialViewport) {
+      const appState = (base.appState as Record<string, unknown> | undefined) || {};
+      base.appState = {...appState, ...initialViewport};
+    }
+    initialRef.current = base;
+  }
   const lastSigRef = useRef<string | null>(null);
   if (lastSigRef.current === null) lastSigRef.current = sceneSignature(content);
   const apiRef = useRef<ExcalidrawApi | null>(null);
@@ -249,6 +258,10 @@ export default function BoardCanvas({
           }}
           onChange={(elements, appState, files) => {
             paintedRef.current = true;
+            if (onViewport) {
+              const a = appState as unknown as Record<string, unknown>;
+              onViewport({scrollX: a.scrollX, scrollY: a.scrollY, zoom: a.zoom});
+            }
             if (readOnly) return;
             const sig = changeSignature(elements, files as Record<string, unknown>);
             if (sig === lastSigRef.current) return;
