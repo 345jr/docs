@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import {useLocation} from '@docusaurus/router';
+import clsx from 'clsx';
 import {NavbarSecondaryMenuFiller} from '@docusaurus/theme-common';
 import {useNavbarMobileSidebar} from '@docusaurus/theme-common/internal';
 import Layout from '@theme/Layout';
@@ -19,6 +20,19 @@ import BoardList from '../components/board/BoardList';
 import BoardInfoModal from '../components/board/BoardInfoModal';
 import SaveIndicator from '../components/board/SaveIndicator';
 import CanvasLoading from '../components/board/CanvasLoading';
+import HistoryDrawer from '../components/board/HistoryDrawer';
+import HistoryPreview from '../components/board/HistoryPreview';
+import LocalDraftDialog from '../components/board/LocalDraftDialog';
+import {
+  deleteDraft,
+  draftKey,
+  editSessionId,
+  listDrafts,
+  newRequestId,
+  saveDraft,
+  tabId,
+} from '../utils/boardDraft';
+import type {HistoryHint, LocalDraft, RestoreResult} from '../types/boardHistoryTypes';
 import {
   ConflictError,
   createBoard,
@@ -89,6 +103,8 @@ const BoardCanvas = lazy(() => import('../components/board/BoardCanvas'));
 
 const SAVE_DEBOUNCE_MS = 1200;
 
+const MAX_SAVE_WAIT_MS = 10000;
+
 const POLL_MS = 3000;
 
 const MIN_LOADING_MS = 320;
@@ -99,10 +115,34 @@ const CANVAS_TIMEOUT_MS = 25000;
 
 type Current = {
   path: string;
+  boardId: string | null;
   title: string;
   rev: number;
   content: string;
 };
+
+type PendingSave = {
+  change: CanvasChange;
+  title: string;
+  requestId: string;
+};
+
+type PreviewTarget = {
+  rev: number;
+  selectIds?: string[];
+  compare?: boolean;
+  nonce: number;
+};
+
+function manualHistory(message?: string, op?: string): HistoryHint {
+  return {
+    source: 'manual',
+    client: 'web',
+    session_id: editSessionId(),
+    message: message || undefined,
+    op: op || undefined,
+  };
+}
 
 function errMsg(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e && typeof e.message === 'string') {
@@ -296,6 +336,36 @@ function DeleteBoardDialog({
   );
 }
 
+function visibleIdsOf(elements: readonly unknown[]): Set<string> {
+  const ids = new Set<string>();
+  for (const raw of elements) {
+    if (!raw || typeof raw !== 'object') continue;
+    const el = raw as Record<string, unknown>;
+    if (el.isDeleted === true) continue;
+    if (el.type === 'selection') continue;
+    if (typeof el.id === 'string' && el.id) ids.add(el.id);
+  }
+  return ids;
+}
+
+function snapshotPending(pending: PendingSave): PendingSave {
+  try {
+    const scene = pending.change.serialize();
+    const cloned = JSON.parse(JSON.stringify(scene)) as Scene;
+    return {
+      ...pending,
+      change: {
+        elements: cloned.elements,
+        appState: cloned.appState,
+        files: cloned.files,
+        serialize: () => cloned,
+      },
+    };
+  } catch {
+    return pending;
+  }
+}
+
 const noop = () => {};
 const noopBoard = (_board: BoardSummary) => {};
 const noopLayout = (_layout: BoardLayout) => {};
@@ -374,6 +444,14 @@ export default function WhiteboardPage(): React.ReactNode {
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [syncTick, setSyncTick] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [historyKey, setHistoryKey] = useState(0);
+  const [protection, setProtection] = useState<'ok' | 'unavailable' | 'off'>('off');
+  const [draftCount, setDraftCount] = useState(0);
+  const [draftsDialog, setDraftsDialog] = useState<LocalDraft[] | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [canvasEpoch, setCanvasEpoch] = useState(0);
   const mobileRef = useRef(false);
 
   const reportCanvasError = useCallback((message: string) => {
@@ -392,8 +470,17 @@ export default function WhiteboardPage(): React.ReactNode {
   if (infoTarget) lastInfoRef.current = infoTarget;
   const shownInfo = infoTarget ?? lastInfoRef.current;
 
-  const pendingRef = useRef<{change: CanvasChange; title: string} | null>(null);
+  const pendingRef = useRef<PendingSave | null>(null);
   const timerRef = useRef<number | null>(null);
+  const maxTimerRef = useRef<number | null>(null);
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
+  const draftChainRef = useRef<Promise<void>>(Promise.resolve());
+  const draftSeqRef = useRef(0);
+  const prePendingListRef = useRef<PendingSave[]>([]);
+  const lastVisibleRef = useRef<Set<string> | null>(null);
+  const protectionToastRef = useRef(false);
+  const previewRef = useRef<PreviewTarget | null>(null);
+  previewRef.current = preview;
   const currentRef = useRef<Current | null>(null);
   const baselineRef = useRef<SceneBaseline | null>(null);
   const apiRef = useRef<ExcalidrawApi | null>(null);
@@ -464,6 +551,14 @@ export default function WhiteboardPage(): React.ReactNode {
       setBoards(null);
       setBoardIssues({});
       setCurrent(null);
+      setDrawerOpen(false);
+      setPreview(null);
+      setDraftsDialog(null);
+      setDraftCount(0);
+      setProtection('off');
+      prePendingListRef.current = [];
+      pendingRef.current = null;
+      lastVisibleRef.current = null;
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
@@ -541,112 +636,358 @@ export default function WhiteboardPage(): React.ReactNode {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (maxTimerRef.current !== null) {
+      window.clearTimeout(maxTimerRef.current);
+      maxTimerRef.current = null;
+    }
   };
 
-  const flush = useCallback(
-    async (opts: {force?: boolean; retried?: boolean} = {}): Promise<boolean> => {
-      clearTimer();
-      const pending = pendingRef.current;
-      const cur = currentRef.current;
-      if (!pending || !cur) return true;
+  const refreshDraftCount = useCallback((boardId?: string | null) => {
+    if (!boardId || mobileRef.current) {
+      setDraftCount(0);
+      return;
+    }
+    listDrafts(boardId)
+      .then((rows) => setDraftCount(rows.length))
+      .catch(() => {});
+  }, []);
 
-      let scene: Scene;
-      try {
-        scene = pending.change.serialize();
-      } catch (err) {
-        setStatus('error');
-        toast.error(`保存失败：${errMsg(err)}`);
-        return false;
-      }
+  const clearDraft = useCallback(
+    (boardId?: string | null) => {
+      if (!boardId) return;
+      const key = draftKey(boardId, tabId());
+      draftChainRef.current = draftChainRef.current
+        .then(() => deleteDraft(key))
+        .catch(() => {});
+      refreshDraftCount(boardId);
+    },
+    [refreshDraftCount],
+  );
 
+  const persistDraft = useCallback((draft: LocalDraft): Promise<void> => {
+    const p = draftChainRef.current
+      .catch(() => {})
+      .then(() => saveDraft(draft));
+    draftChainRef.current = p.catch(() => {});
+    return p;
+  }, []);
+
+  const discardBoardDrafts = useCallback(
+    async (boardId: string) => {
       try {
-        scene.files = await externalizeFiles(scene.files ?? {});
+        const rows = await listDrafts(boardId);
+        for (const row of rows) {
+          try {
+            await deleteDraft(row.key);
+          } catch {
+          }
+        }
       } catch {
       }
+      if (currentRef.current?.boardId === boardId) setDraftCount(0);
+    },
+    [],
+  );
 
-      const fullBytes = byteSize(JSON.stringify(scene));
-      if (fullBytes > MAX_BOARD_BYTES) {
-        pendingRef.current = null;
-        setStatus('error');
-        toast.error(`白板内容 ${formatBytes(fullBytes)} 超过 ${formatBytes(MAX_BOARD_BYTES)} 上限，未保存`);
-        return false;
+  const markProtection = useCallback(
+    (ok: boolean) => {
+      if (ok) {
+        setProtection('ok');
+        return;
       }
-
-      const baseline = baselineRef.current;
-      const patch = baseline ? buildPatch(scene, baseline) : null;
-      if (baseline && !patch && !opts.force) {
-        if (pendingRef.current === pending) pendingRef.current = null;
-        setStatus(pendingRef.current ? 'dirty' : 'idle');
-        return true;
-      }
-
-      const usePatch =
-        !!patch &&
-        !opts.force &&
-        isIndexSorted(scene.elements) &&
-        patchIsWorthwhile(patch, fullBytes);
-
-      setStatus('saving');
-      try {
-        const res = usePatch
-          ? await saveBoardPatch({
-              path: cur.path,
-              title: pending.title,
-              baseRev: cur.rev,
-              patch: patch as NonNullable<typeof patch>,
-            })
-          : await saveBoardScene({
-              path: cur.path,
-              title: pending.title,
-              baseRev: opts.force ? -1 : cur.rev,
-              scene,
-            });
-        baselineRef.current = createBaseline(scene);
-        lastSeenRef.current = {updatedAt: res.updated_at, size: res.size};
-        listEpochRef.current += 1;
-        if (pendingRef.current === pending) pendingRef.current = null;
-        setCurrent((c) => (c && c.path === cur.path ? {...c, rev: res.rev} : c));
-        setStatus(pendingRef.current ? 'dirty' : 'saved');
-        setSavedAt(Date.now());
-        if (savedHintRef.current !== null) window.clearTimeout(savedHintRef.current);
-        savedHintRef.current = window.setTimeout(() => {
-          setStatus((s) => (s === 'saved' ? 'idle' : s));
-          savedHintRef.current = null;
-        }, SAVED_HINT_MS);
-        if (!res.unchanged) {
-          setBoards((list) => {
-            if (!list) return list;
-            const hit = list.find((b) => b.path === cur.path);
-            if (!hit) return list;
-            const next = {...hit, size: res.size, updated_at: res.updated_at};
-            if (groupOf(hit)) {
-              return list.map((b) => (b.path === cur.path ? next : b));
-            }
-            const rest = list.filter((b) => b.path !== cur.path);
-            const pos = ungroupedInsertIndex(rest);
-            return [...rest.slice(0, pos), next, ...rest.slice(pos)];
-          });
-        }
-        return true;
-      } catch (err) {
-        if (err instanceof ConflictError) {
-          if (!opts.retried) {
-            try {
-              await applyRemoteRef.current();
-              return flush({...opts, retried: true});
-            } catch {
-            }
-          }
-          setStatus('conflict');
-          return false;
-        }
-        setStatus('error');
-        toast.error(`保存失败：${errMsg(err)}`);
-        return false;
+      setProtection('unavailable');
+      if (!protectionToastRef.current) {
+        protectionToastRef.current = true;
+        toast.error('本地保护不可用：未保存内容可能在刷新或断网后丢失', {
+          id: 'draft-unavailable',
+          duration: 6000,
+        });
       }
     },
     [],
   );
+
+  const writePendingDraft = useCallback(
+    (cur: Current, pending: PendingSave, scene: Scene) => {
+      if (mobileRef.current || !cur.boardId) return;
+      try {
+        draftSeqRef.current += 1;
+        const beforeScenes: NonNullable<LocalDraft['beforeScenes']> = [];
+        for (const item of prePendingListRef.current) {
+          try {
+            beforeScenes.push({
+              scene: JSON.stringify(item.change.serialize()),
+              requestId: item.requestId,
+              title: item.title,
+            });
+          } catch {
+          }
+        }
+        const draft: LocalDraft = {
+          key: draftKey(cur.boardId, tabId()),
+          boardId: cur.boardId,
+          sessionId: editSessionId(),
+          tabId: tabId(),
+          seq: draftSeqRef.current,
+          path: cur.path,
+          title: pending.title,
+          baseRev: cur.rev,
+          requestId: pending.requestId,
+          createdAt: Date.now(),
+          scene: JSON.stringify(scene),
+          kind: beforeScenes.length > 0 ? 'after-delete' : 'edit',
+          beforeScenes: beforeScenes.length > 0 ? beforeScenes : undefined,
+        };
+        persistDraft(draft)
+          .then(() => {
+            markProtection(true);
+            refreshDraftCount(cur.boardId);
+          })
+          .catch(() => markProtection(false));
+      } catch {
+        markProtection(false);
+      }
+    },
+    [markProtection, persistDraft, refreshDraftCount],
+  );
+
+  const doFlushItem = async (
+    pending: PendingSave,
+    cur: Current,
+    opts: {force?: boolean; retried?: boolean; allowMerge?: boolean; isTail?: boolean} = {},
+  ): Promise<boolean> => {
+    let scene: Scene;
+    try {
+      scene = pending.change.serialize();
+    } catch (err) {
+      setStatus('error');
+      toast.error(`保存失败：${errMsg(err)}`);
+      return false;
+    }
+
+    try {
+      scene.files = await externalizeFiles(scene.files ?? {});
+    } catch {
+    }
+
+    if (opts.isTail !== false && pendingRef.current !== pending) {
+      return true;
+    }
+    if (currentRef.current?.path !== cur.path) return true;
+
+    const fullBytes = byteSize(JSON.stringify(scene));
+    if (fullBytes > MAX_BOARD_BYTES) {
+      if (pendingRef.current === pending) pendingRef.current = null;
+      setStatus('error');
+      toast.error(`白板内容 ${formatBytes(fullBytes)} 超过 ${formatBytes(MAX_BOARD_BYTES)} 上限，未保存`);
+      return false;
+    }
+
+    const baseline = baselineRef.current;
+    const patch = baseline ? buildPatch(scene, baseline) : null;
+    if (baseline && !patch && !opts.force) {
+      if (pendingRef.current === pending) pendingRef.current = null;
+      setStatus(pendingRef.current ? 'dirty' : 'idle');
+      return true;
+    }
+
+    const usePatch =
+      !!patch &&
+      !opts.force &&
+      isIndexSorted(scene.elements) &&
+      patchIsWorthwhile(patch, fullBytes);
+
+    setStatus('saving');
+    const requestId = pending.requestId || newRequestId();
+    pending.requestId = requestId;
+    const baseRev = opts.force ? -1 : cur.rev;
+    const history = manualHistory();
+
+    try {
+      const res = usePatch
+        ? await saveBoardPatch({
+            path: cur.path,
+            title: pending.title,
+            baseRev,
+            patch: patch as NonNullable<typeof patch>,
+            boardId: cur.boardId || undefined,
+            requestId,
+            history,
+          })
+        : await saveBoardScene({
+            path: cur.path,
+            title: pending.title,
+            baseRev,
+            scene,
+            boardId: cur.boardId || undefined,
+            requestId,
+            history,
+          });
+      baselineRef.current = createBaseline(scene);
+      lastSeenRef.current = {updatedAt: res.updated_at, size: res.size};
+      listEpochRef.current += 1;
+      if (pendingRef.current === pending) pendingRef.current = null;
+      const nextBoardId = cur.boardId || res.board_id || null;
+      const latestCur = currentRef.current;
+      if (latestCur && latestCur.path === cur.path) {
+        const updated: Current = {...latestCur, rev: res.rev, boardId: nextBoardId};
+        currentRef.current = updated;
+        setCurrent(updated);
+      }
+      if (!cur.boardId && nextBoardId) setProtection('ok');
+      setStatus(pendingRef.current ? 'dirty' : 'saved');
+      setSavedAt(Date.now());
+      if (savedHintRef.current !== null) window.clearTimeout(savedHintRef.current);
+      savedHintRef.current = window.setTimeout(() => {
+        setStatus((s) => (s === 'saved' ? 'idle' : s));
+        savedHintRef.current = null;
+      }, SAVED_HINT_MS);
+      if (!res.unchanged) {
+        setBoards((list) => {
+          if (!list) return list;
+          const hit = list.find((b) => b.path === cur.path);
+          if (!hit) return list;
+          const next = {...hit, size: res.size, updated_at: res.updated_at};
+          if (groupOf(hit)) {
+            return list.map((b) => (b.path === cur.path ? next : b));
+          }
+          const rest = list.filter((b) => b.path !== cur.path);
+          const pos = ungroupedInsertIndex(rest);
+          return [...rest.slice(0, pos), next, ...rest.slice(pos)];
+        });
+      }
+      return true;
+    } catch (err) {
+      if (err instanceof ConflictError) {
+        if (opts.allowMerge !== false && !opts.retried && !opts.force) {
+          try {
+            const payload = await readBoard(cur.path, 'ref');
+            const remoteContent = await hydrateScene(ensureScene(payload.content));
+            const remoteScene = parseScene(remoteContent);
+            const base = baselineRef.current;
+            if (remoteScene && base) {
+              let localScene: Scene | null = null;
+              try {
+                localScene = pending.change.serialize();
+              } catch {
+              }
+              if (localScene) {
+                const merged = mergeRemote(remoteScene, base, localScene);
+                const localIds = new Set<string>();
+                for (const el of localScene.elements) {
+                  if (typeof el.id === 'string' && el.id) localIds.add(el.id);
+                }
+                const remoteIds = new Set<string>();
+                for (const el of remoteScene.elements) {
+                  if (typeof el.id === 'string' && el.id) remoteIds.add(el.id);
+                }
+                let overlapCount = 0;
+                for (const id of localIds) {
+                  if (remoteIds.has(id)) overlapCount += 1;
+                }
+                const union = new Set<string>([...localIds, ...remoteIds]).size || 1;
+                const overlap = overlapCount / union;
+                if (merged.conflicts.length === 0 && overlap >= 0.6) {
+                  await applyRemoteRef.current();
+                  if (pendingRef.current) {
+                    const latest = currentRef.current;
+                    if (latest) {
+                      return doFlushItem(pendingRef.current, latest, {
+                        ...opts,
+                        retried: true,
+                        allowMerge: true,
+                        isTail: true,
+                      });
+                    }
+                  }
+                  return true;
+                }
+              }
+            }
+          } catch {
+          }
+        }
+        setStatus('conflict');
+        return false;
+      }
+      setStatus('error');
+      toast.error(`保存失败：${errMsg(err)}`);
+      return false;
+    }
+  };
+
+  const doFlush = async (
+    opts: {force?: boolean; retried?: boolean} = {},
+  ): Promise<boolean> => {
+    clearTimer();
+    while (prePendingListRef.current.length > 0) {
+      const head = prePendingListRef.current[0];
+      const cur = currentRef.current;
+      if (!cur) return true;
+      const ok = await doFlushItem(head, cur, {
+        ...opts,
+        force: opts.force,
+        retried: false,
+        allowMerge: false,
+        isTail: false,
+      });
+      if (!ok) return false;
+      if (prePendingListRef.current[0] === head) prePendingListRef.current.shift();
+      const tail = pendingRef.current;
+      const after = currentRef.current;
+      if (tail && after) {
+        try {
+          writePendingDraft(after, tail, tail.change.serialize());
+        } catch {
+        }
+      } else if (after) {
+        clearDraft(after.boardId);
+      }
+    }
+    const tail = pendingRef.current;
+    const cur = currentRef.current;
+    if (!tail || !cur) {
+      clearDraft(cur?.boardId);
+      return true;
+    }
+    const ok = await doFlushItem(tail, cur, {...opts, allowMerge: true, isTail: true});
+    if (ok && pendingRef.current === null && prePendingListRef.current.length === 0) {
+      clearDraft(currentRef.current?.boardId ?? cur.boardId);
+    }
+    return ok;
+  };
+
+  const doFlushRef = useRef(doFlush);
+  doFlushRef.current = doFlush;
+
+  const flush = useCallback(
+    (opts: {force?: boolean; retried?: boolean} = {}): Promise<boolean> => {
+      clearTimer();
+      const task = chainRef.current
+        .catch(() => {})
+        .then(() => doFlushRef.current(opts));
+      chainRef.current = task.then(
+        () => undefined,
+        () => undefined,
+      );
+      return task;
+    },
+    [],
+  );
+
+  const scheduleTimers = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      void flush();
+    }, SAVE_DEBOUNCE_MS);
+    if (maxTimerRef.current === null) {
+      maxTimerRef.current = window.setTimeout(() => {
+        maxTimerRef.current = null;
+        void flush();
+      }, MAX_SAVE_WAIT_MS);
+    }
+  };
 
   const handleCanvasChange = useCallback(
     (change: CanvasChange) => {
@@ -663,16 +1004,42 @@ export default function WhiteboardPage(): React.ReactNode {
         );
         if (sig === expected) return;
       }
-      pendingRef.current = {change, title: cur.title};
+      const nextIds = visibleIdsOf(change.elements);
+      const prevIds = lastVisibleRef.current;
+      let hasRemoval = false;
+      if (prevIds) {
+        for (const id of prevIds) {
+          if (!nextIds.has(id)) {
+            hasRemoval = true;
+            break;
+          }
+        }
+      }
+      const prevPending = pendingRef.current;
+      if (
+        hasRemoval &&
+        prevPending &&
+        prePendingListRef.current[prePendingListRef.current.length - 1] !== prevPending
+      ) {
+        prePendingListRef.current.push(snapshotPending(prevPending));
+      }
+      const pending: PendingSave = {
+        change,
+        title: cur.title,
+        requestId: newRequestId(),
+      };
+      pendingRef.current = pending;
+      lastVisibleRef.current = nextIds;
       prefetchFiles(change.files as SceneFiles);
       setStatus((s) => (s === 'saving' ? s : 'dirty'));
-      clearTimer();
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        void flush();
-      }, SAVE_DEBOUNCE_MS);
+      scheduleTimers();
+      try {
+        const scene = change.serialize();
+        writePendingDraft(cur, pending, scene);
+      } catch {
+      }
     },
-    [flush],
+    [writePendingDraft],
   );
 
   const applyRemote = useCallback(async (): Promise<boolean> => {
@@ -690,8 +1057,9 @@ export default function WhiteboardPage(): React.ReactNode {
 
     if (baseline && sameBaseline(baseline, remoteBaseline)) {
       lastSeenRef.current = stamp ?? lastSeenRef.current;
+      lastVisibleRef.current = visibleIdsOf(remote.elements);
       if (payload.rev !== cur.rev) {
-        const same: Current = {...cur, rev: payload.rev};
+        const same: Current = {...cur, rev: payload.rev, boardId: payload.board_id || cur.boardId || null};
         currentRef.current = same;
         setCurrent(same);
       }
@@ -730,7 +1098,7 @@ export default function WhiteboardPage(): React.ReactNode {
     expectedSigRef.current = changeSignature(merged.scene.elements, merged.scene.files);
     if (merged.localChanged) {
       const scene = merged.scene;
-      pendingRef.current = {
+      const pending: PendingSave = {
         change: {
           elements: scene.elements,
           appState: scene.appState,
@@ -738,18 +1106,26 @@ export default function WhiteboardPage(): React.ReactNode {
           serialize: () => scene,
         },
         title: cur.title,
+        requestId: newRequestId(),
       };
+      pendingRef.current = pending;
       setStatus('dirty');
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        void flush();
-      }, SAVE_DEBOUNCE_MS);
+      scheduleTimers();
+      writePendingDraft(
+        {...cur, rev: payload.rev, boardId: payload.board_id || cur.boardId || null},
+        pending,
+        scene,
+      );
     } else {
       pendingRef.current = null;
+      prePendingListRef.current = [];
+      clearDraft(cur.boardId);
     }
+    lastVisibleRef.current = visibleIdsOf(merged.scene.elements);
 
     const next: Current = {
       path: cur.path,
+      boardId: payload.board_id || cur.boardId || null,
       title: payload.title || cur.title,
       rev: payload.rev,
       content: nextContent,
@@ -763,7 +1139,7 @@ export default function WhiteboardPage(): React.ReactNode {
       toast.success('已同步最新内容');
     }
     return true;
-  }, [flush]);
+  }, [clearDraft, flush, writePendingDraft]);
 
   applyRemoteRef.current = applyRemote;
 
@@ -796,6 +1172,7 @@ export default function WhiteboardPage(): React.ReactNode {
           const next: Current = {
             ...cur,
             path: payload.path,
+            boardId: payload.board_id || cur.boardId || null,
             title: payload.title || cur.title,
             rev: payload.rev,
           };
@@ -821,6 +1198,11 @@ export default function WhiteboardPage(): React.ReactNode {
         expectedSigRef.current = null;
         lastPushedRef.current = null;
         setStatus('idle');
+        if (cur.boardId) void discardBoardDrafts(cur.boardId);
+        setPreview(null);
+        setDrawerOpen(false);
+        setDraftsDialog(null);
+        setProtection('off');
         currentRef.current = null;
         setCurrent(null);
         replacePath('/whiteboard');
@@ -830,7 +1212,7 @@ export default function WhiteboardPage(): React.ReactNode {
         missingRef.current = false;
       }
     },
-    [replacePath],
+    [discardBoardDrafts, replacePath],
   );
 
   const pollRemote = useCallback(async () => {
@@ -844,6 +1226,7 @@ export default function WhiteboardPage(): React.ReactNode {
       const prevList = boardsRef.current;
       acceptBoardList(list, groupList);
 
+      if (previewRef.current) return;
       const cur = currentRef.current;
       if (!cur || loadingRef.current) return;
 
@@ -863,6 +1246,7 @@ export default function WhiteboardPage(): React.ReactNode {
       }
 
       if (statusRef.current === 'saving') return;
+      if (statusRef.current === 'conflict' || statusRef.current === 'error') return;
       const app = apiRef.current?.getAppState() ?? {};
       if (
         app.draggingElement ||
@@ -906,6 +1290,18 @@ export default function WhiteboardPage(): React.ReactNode {
     };
   }, [authed, pollRemote]);
 
+  useEffect(() => {
+    if (!authed) return undefined;
+    const onOnline = () => {
+      if (pendingRef.current && statusRef.current === 'error') {
+        setStatus('dirty');
+        void flush();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [authed, flush]);
+
   useEffect(
     () => () => {
       clearTimer();
@@ -922,10 +1318,15 @@ export default function WhiteboardPage(): React.ReactNode {
       const baseline = baselineRef.current;
       const patch = baseline ? buildPatch(scene, baseline) : null;
       if (baseline && !patch) return;
+      const extra = {
+        board_id: cur.boardId || undefined,
+        request_id: pending.requestId || undefined,
+        history: manualHistory(),
+      };
       saveBoardKeepalive(
         patch
-          ? {path: cur.path, title: pending.title, base_rev: cur.rev, patch}
-          : {path: cur.path, title: pending.title, base_rev: cur.rev, scene},
+          ? {path: cur.path, title: pending.title, base_rev: cur.rev, patch, ...extra}
+          : {path: cur.path, title: pending.title, base_rev: cur.rev, scene, ...extra},
       );
     },
     [],
@@ -960,18 +1361,41 @@ export default function WhiteboardPage(): React.ReactNode {
       lastSeenRef.current = null;
       expectedSigRef.current = null;
       setStatus('idle');
+      setPreview(null);
+      setDraftsDialog(null);
+      setDraftCount(0);
+      setProtection('off');
       try {
         const payload = await readBoard(path, 'ref');
         const content = await hydrateScene(ensureScene(payload.content));
         baselineRef.current = baselineOf(payload.content);
         lastSeenRef.current = stampOf(payload);
-        setCurrent({
+        const loaded: Current = {
           path: payload.path,
+          boardId: payload.board_id || null,
           title: payload.title || readTitle(content) || pathToTitle(payload.path),
           rev: payload.rev,
           content,
-        });
+        };
+        currentRef.current = loaded;
+        setCurrent(loaded);
+        pendingRef.current = null;
+        prePendingListRef.current = [];
+        const parsedLoaded = parseScene(content);
+        lastVisibleRef.current = parsedLoaded ? visibleIdsOf(parsedLoaded.elements) : new Set();
         setSavedAt(null);
+        if (payload.board_id && !mobileRef.current) {
+          setProtection('ok');
+          listDrafts(payload.board_id)
+            .then((rows) => {
+              if (currentRef.current?.path !== payload.path) return;
+              setDraftCount(rows.length);
+              if (rows.length > 0) setDraftsDialog(rows);
+            })
+            .catch(() => {
+              if (currentRef.current?.path === payload.path) markProtection(false);
+            });
+        }
       } catch (err) {
         toast.error(errMsg(err));
         void reloadList();
@@ -980,7 +1404,7 @@ export default function WhiteboardPage(): React.ReactNode {
         setLoadingBoard(false);
       }
     },
-    [flush, reloadList],
+    [flush, markProtection, reloadList],
   );
 
   useEffect(() => {
@@ -1073,9 +1497,15 @@ export default function WhiteboardPage(): React.ReactNode {
           toast.error(`已存在同名白板：${path}`);
           return;
         }
-        const created = await createBoard({path, title});
+        const created = await createBoard({
+          path,
+          title,
+          requestId: newRequestId(),
+          history: manualHistory('新建白板', 'create'),
+        });
         listEpochRef.current += 1;
         setDialog(null);
+        setPreview(null);
         const createdContent = created.content || emptyScene();
         baselineRef.current = baselineOf(createdContent);
         const createdRow: BoardSummary = {
@@ -1084,6 +1514,7 @@ export default function WhiteboardPage(): React.ReactNode {
           size: byteSize(createdContent),
           updated_at: new Date().toISOString(),
           group: '',
+          board_id: created.board_id,
         };
         setBoards((list) => {
           const arr = (list || []).filter((b) => b.path !== created.path);
@@ -1095,14 +1526,22 @@ export default function WhiteboardPage(): React.ReactNode {
         setCanvasError(null);
         lastSeenRef.current = null;
         expectedSigRef.current = null;
-        setCurrent({
+        const createdCurrent: Current = {
           path: created.path,
+          boardId: created.board_id || null,
           title: created.title || title,
           rev: created.rev,
           content: ensureScene(createdContent),
-        });
+        };
+        currentRef.current = createdCurrent;
+        setCurrent(createdCurrent);
+        pendingRef.current = null;
+        prePendingListRef.current = [];
+        const parsedCreated = parseScene(createdContent);
+        lastVisibleRef.current = parsedCreated ? visibleIdsOf(parsedCreated.elements) : new Set();
         setSavedAt(null);
         setStatus('idle');
+        setProtection(created.board_id && !mobileRef.current ? 'ok' : 'off');
         toast.success('白板已创建');
       } catch (err) {
         toast.error(errMsg(err));
@@ -1125,6 +1564,9 @@ export default function WhiteboardPage(): React.ReactNode {
           path: target.path,
           newPath: newPath === target.path ? target.path : newPath,
           title,
+          boardId: target.board_id,
+          requestId: newRequestId(),
+          history: manualHistory('重命名白板', 'rename'),
         });
         listEpochRef.current += 1;
         setDialog(null);
@@ -1134,6 +1576,7 @@ export default function WhiteboardPage(): React.ReactNode {
           ),
         );
         if (currentRef.current?.path === target.path) {
+          setPreview(null);
           const next: Current = {...currentRef.current, path: res.path, title};
           currentRef.current = next;
           setCurrent(next);
@@ -1159,27 +1602,52 @@ export default function WhiteboardPage(): React.ReactNode {
     if (!board) return;
     setDeleteBusy(true);
     try {
-      await deleteBoard(board.path);
+      const isCurrent = currentRef.current?.path === board.path;
+      if (isCurrent) {
+        const ok = await flush();
+        if (!ok || pendingRef.current) {
+          toast.error('当前白板还有修改没有保存成功，已取消删除');
+          return;
+        }
+      }
+      const cur = isCurrent ? currentRef.current : null;
+      const boardId = cur?.boardId || board.board_id;
+      await deleteBoard({
+        path: board.path,
+        boardId,
+        baseRev: cur?.rev,
+        requestId: newRequestId(),
+      });
       listEpochRef.current += 1;
       setBoards((list) => (list || []).filter((b) => b.path !== board.path));
-      if (currentRef.current?.path === board.path) {
+      if (boardId) await discardBoardDrafts(boardId);
+      if (isCurrent) {
+        clearTimer();
         pendingRef.current = null;
         baselineRef.current = null;
         lastPushedRef.current = null;
+        setPreview(null);
+        setDrawerOpen(false);
+        setDraftsDialog(null);
+        setProtection('off');
+        setDraftCount(0);
+        prePendingListRef.current = [];
+        lastVisibleRef.current = null;
         replacePath('/whiteboard');
         setCurrentSlug('');
+        currentRef.current = null;
         setCurrent(null);
         setStatus('idle');
       }
       setDeleteTarget(null);
       void reloadList();
-      toast.success('已删除');
+      toast.success('已删除，可在版本历史 → 回收站中还原');
     } catch (err) {
       toast.error(errMsg(err));
     } finally {
       setDeleteBusy(false);
     }
-  }, [deleteTarget, replacePath, reloadList]);
+  }, [deleteTarget, discardBoardDrafts, flush, replacePath, reloadList]);
 
   const applyLayout = useCallback((layout: BoardLayout) => {
     listEpochRef.current += 1;
@@ -1202,10 +1670,13 @@ export default function WhiteboardPage(): React.ReactNode {
   );
 
   const handleReload = useCallback(async () => {
+    if (mobileRef.current) return;
     const cur = currentRef.current;
     if (!cur) return;
+    clearTimer();
     pendingRef.current = null;
     expectedSigRef.current = null;
+    clearDraft(cur.boardId);
     setStatus('idle');
     setCanvasLoaded(false);
     setCanvasError(null);
@@ -1214,18 +1685,305 @@ export default function WhiteboardPage(): React.ReactNode {
       const content = await hydrateScene(ensureScene(payload.content));
       baselineRef.current = baselineOf(payload.content);
       lastSeenRef.current = stampOf(payload);
-      setCurrent({
+      const reloaded: Current = {
         path: payload.path,
+        boardId: payload.board_id || cur.boardId || null,
         title: payload.title || pathToTitle(payload.path),
         rev: payload.rev,
         content,
-      });
+      };
+      currentRef.current = reloaded;
+      setCurrent(reloaded);
+      prePendingListRef.current = [];
+      const parsedReloaded = parseScene(content);
+      lastVisibleRef.current = parsedReloaded ? visibleIdsOf(parsedReloaded.elements) : new Set();
       setSyncTick((t) => t + 1);
       toast.success('已载入最新版本');
     } catch (err) {
       toast.error(errMsg(err));
     }
+  }, [clearDraft]);
+
+  const handleSaveRetry = useCallback(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    if (statusRef.current === 'conflict') {
+      pending.requestId = newRequestId();
+      setStatus('dirty');
+      void flush({force: true});
+    } else {
+      setStatus('dirty');
+      void flush();
+    }
+  }, [flush]);
+
+  const openHistory = useCallback(() => {
+    setDrawerOpen(true);
   }, []);
+
+  const openPreview = useCallback(
+    (rev: number, opts?: {selectIds?: string[]; compare?: boolean}) => {
+      const cur = currentRef.current;
+      if (!cur?.boardId) {
+        toast.error('当前白板还没有启用版本历史');
+        return;
+      }
+      setDrawerOpen(false);
+      setPreview({
+        rev,
+        selectIds: opts?.selectIds ? [...opts.selectIds] : undefined,
+        compare: opts?.compare,
+        nonce: Date.now(),
+      });
+    },
+    [],
+  );
+
+  const exitPreview = useCallback(() => {
+    setPreview(null);
+  }, []);
+
+  const beforeRestore = useCallback(async (): Promise<{ok: boolean; baseRev: number}> => {
+    const ok = await flush();
+    const cur = currentRef.current;
+    if (!ok || pendingRef.current || !cur) {
+      return {ok: false, baseRev: cur?.rev || 0};
+    }
+    return {ok: true, baseRev: cur.rev};
+  }, [flush]);
+
+  const getNameRev = useCallback(async (): Promise<number | null> => {
+    if (mobileRef.current) return null;
+    const ok = await flush();
+    if (!ok || pendingRef.current) {
+      toast.error('当前修改还没保存成功，暂时无法命名，请先重试保存');
+      return null;
+    }
+    return currentRef.current?.rev ?? null;
+  }, [flush]);
+
+  const reloadAfterRestore = useCallback(async (): Promise<boolean> => {
+    const cur = currentRef.current;
+    if (!cur) return false;
+    try {
+      const payload = await readBoard(cur.path, 'ref');
+      const content = await hydrateScene(ensureScene(payload.content));
+      clearTimer();
+      baselineRef.current = baselineOf(payload.content);
+      lastSeenRef.current = stampOf(payload);
+      pendingRef.current = null;
+      expectedSigRef.current = null;
+      const next: Current = {
+        path: payload.path,
+        boardId: payload.board_id || cur.boardId || null,
+        title: payload.title || cur.title,
+        rev: payload.rev,
+        content,
+      };
+      currentRef.current = next;
+      prePendingListRef.current = [];
+      const parsedRestored = parseScene(content);
+      lastVisibleRef.current = parsedRestored ? visibleIdsOf(parsedRestored.elements) : new Set();
+      clearDraft(next.boardId);
+      setCurrent(next);
+      setSyncTick((t) => t + 1);
+      setCanvasEpoch((e) => e + 1);
+      setCanvasLoaded(false);
+      setCanvasError(null);
+      setStatus('idle');
+      setSavedAt(Date.now());
+      setPreview(null);
+      setDraftsDialog(null);
+      setDraftCount(0);
+      setProtection(next.boardId && !mobileRef.current ? 'ok' : 'off');
+      setHistoryKey((k) => k + 1);
+      void reloadList();
+      return true;
+    } catch (err) {
+      toast.error(`白板已恢复，但刷新当前画布失败：${errMsg(err)}`);
+      return false;
+    }
+  }, [clearDraft, reloadList]);
+
+  const handlePreviewRestored = useCallback(
+    async (_res: RestoreResult, _sourceRev: number) => {
+      await reloadAfterRestore();
+    },
+    [reloadAfterRestore],
+  );
+
+  const handlePreviewConflict = useCallback(
+    (latestRev: number) => {
+      listEpochRef.current += 1;
+      void reloadList();
+      setHistoryKey((k) => k + 1);
+      const cur = currentRef.current;
+      if (cur && cur.rev < latestRev) {
+        toast(`白板已有更新版本 V${latestRev}，返回当前后可重新载入再比较`);
+      }
+    },
+    [reloadList],
+  );
+
+  const handleCopyDone = useCallback(() => {
+    void reloadList();
+    setHistoryKey((k) => k + 1);
+  }, [reloadList]);
+
+  const handleHistoryChanged = useCallback(() => {
+    setHistoryKey((k) => k + 1);
+  }, []);
+
+  const handleTrashRestored = useCallback(() => {
+    void reloadList();
+    setHistoryKey((k) => k + 1);
+  }, [reloadList]);
+
+  const handleDiscardDrafts = useCallback(async (rows: LocalDraft[]) => {
+    if (mobileRef.current) return;
+    for (const row of rows) {
+      try {
+        await deleteDraft(row.key);
+      } catch {
+      }
+    }
+    const boardId = currentRef.current?.boardId;
+    if (boardId) refreshDraftCount(boardId);
+    setDraftsDialog(null);
+    toast.success('已放弃本地草稿');
+  }, [refreshDraftCount]);
+
+  const handleRestoreDraft = useCallback(
+    async (draft: LocalDraft) => {
+      if (mobileRef.current) return;
+      const cur = currentRef.current;
+      if (!cur) return;
+      setDraftBusy(true);
+      try {
+        const scene = parseScene(draft.scene);
+        if (!scene) {
+          toast.error('本地草稿内容无法解析，无法恢复');
+          return;
+        }
+        clearTimer();
+        const beforeList: PendingSave[] = [];
+        if (Array.isArray(draft.beforeScenes)) {
+          for (const item of draft.beforeScenes) {
+            const beforeScene = parseScene(item.scene);
+            if (!beforeScene) continue;
+            beforeList.push({
+              change: {
+                elements: beforeScene.elements,
+                appState: beforeScene.appState,
+                files: beforeScene.files,
+                serialize: () => beforeScene,
+              },
+              title: item.title || draft.title || cur.title,
+              requestId: item.requestId || newRequestId(),
+            });
+          }
+        }
+        prePendingListRef.current = beforeList;
+        const pending: PendingSave = {
+          change: {
+            elements: scene.elements,
+            appState: scene.appState,
+            files: scene.files,
+            serialize: () => scene,
+          },
+          title: draft.title || cur.title,
+          requestId: draft.requestId || newRequestId(),
+        };
+        pendingRef.current = pending;
+        lastVisibleRef.current = visibleIdsOf(scene.elements);
+        baselineRef.current = baselineOf(cur.content) || baselineRef.current;
+        expectedSigRef.current = changeSignature(scene.elements, scene.files);
+        const next: Current = {
+          ...cur,
+          title: draft.title || cur.title,
+          content: ensureScene(draft.scene),
+        };
+        currentRef.current = next;
+        setCurrent(next);
+        setSyncTick((t) => t + 1);
+        setDraftsDialog(null);
+        setStatus('dirty');
+        if (cur.boardId) {
+          try {
+            const rows = await listDrafts(cur.boardId);
+            const own = draftKey(cur.boardId, tabId());
+            for (const row of rows) {
+              if (row.key !== own) {
+                try {
+                  await deleteDraft(row.key);
+                } catch {
+                }
+              }
+            }
+          } catch {
+          }
+        }
+        void flush();
+      } finally {
+        setDraftBusy(false);
+      }
+    },
+    [flush],
+  );
+
+  const handleSaveDraftAsBoard = useCallback(
+    async (draft: LocalDraft) => {
+      if (mobileRef.current) return;
+      const cur = currentRef.current;
+      if (!cur) return;
+      setDraftBusy(true);
+      try {
+        const scene = parseScene(draft.scene);
+        if (!scene) {
+          toast.error('本地草稿内容无法解析，无法另存');
+          return;
+        }
+        const baseTitle = `${cur.title || pathToTitle(cur.path)} 草稿`;
+        let title = baseTitle;
+        let path = titleToPath(title);
+        const existing = new Set((boardsRef.current || []).map((b) => b.path));
+        existing.add(cur.path);
+        let suffix = 2;
+        while (existing.has(path)) {
+          title = `${baseTitle} ${suffix}`;
+          path = titleToPath(title);
+          suffix += 1;
+        }
+        const created = await createBoard({
+          path,
+          title,
+          requestId: newRequestId(),
+          history: manualHistory('从本地草稿新建', 'create'),
+        });
+        const saved = await saveBoardScene({
+          path: created.path || path,
+          title,
+          baseRev: created.rev,
+          scene,
+          boardId: created.board_id,
+          requestId: newRequestId(),
+          history: manualHistory('恢复本地草稿', 'copy'),
+        });
+        if (cur.boardId) await discardBoardDrafts(cur.boardId);
+        setDraftCount(0);
+        setDraftsDialog(null);
+        listEpochRef.current += 1;
+        await reloadList();
+        toast.success(`已另存为新白板「${title}」`);
+        void openBoard(saved.path || created.path || path);
+      } catch (err) {
+        toast.error(`另存草稿板失败：${errMsg(err)}`);
+      } finally {
+        setDraftBusy(false);
+      }
+    },
+    [discardBoardDrafts, openBoard, reloadList],
+  );
 
   const handleMobileSelect = useCallback(
     (path: string) => {
@@ -1286,41 +2044,73 @@ export default function WhiteboardPage(): React.ReactNode {
                 onLayoutChange={(layout) => void handleLayoutChange(layout)}
                 onToggleCollapse={() => setCollapsed((v) => !v)}
                 headerStatus={
-                  <SaveIndicator
-                    status={status}
-                    savedAt={savedAt}
-                    onRetry={() => {
-                      setStatus('dirty');
-                      void flush({force: true});
-                    }}
-                    onReload={() => void handleReload()}
-                  />
+                  <div className={styles.statusCluster}>
+                    <SaveIndicator
+                      status={status}
+                      savedAt={savedAt}
+                      onRetry={() => handleSaveRetry()}
+                      onReload={() => void handleReload()}
+                    />
+                    <button
+                      type="button"
+                      className={styles.historyBtn}
+                      disabled={!current}
+                      onClick={openHistory}
+                      title="版本历史">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3 2" />
+                      </svg>
+                      <span>版本历史</span>
+                    </button>
+                  </div>
                 }
               />
             ) : null}
 
             <div className={styles.contentCol}>
               <div className={styles.canvasArea}>
-                {current && !canvasError ? (
-                  <BrowserOnly fallback={null}>
-                    {() => (
-                      <Suspense fallback={null}>
-                        <BoardCanvas
-                          path={current.path}
-                          content={current.content}
-                          revision={syncTick}
-                          onChange={handleCanvasChange}
-                          onReady={(api) => {
-                            apiRef.current = api;
-                          }}
-                          onLoaded={() => setCanvasLoaded(true)}
-                          onError={reportCanvasError}
-                          hidden={canvasHidden}
-                          readOnly={isMobile}
-                        />
-                      </Suspense>
-                    )}
-                  </BrowserOnly>
+                <div
+                  className={clsx(
+                    styles.liveWrap,
+                    preview && styles.liveHidden,
+                  )}>
+                  {current && !canvasError ? (
+                    <BrowserOnly fallback={null}>
+                      {() => (
+                        <Suspense fallback={null}>
+                          <BoardCanvas
+                            key={`${current.path}#${canvasEpoch}`}
+                            path={current.path}
+                            content={current.content}
+                            revision={syncTick}
+                            onChange={handleCanvasChange}
+                            onReady={(api) => {
+                              apiRef.current = api;
+                            }}
+                            onLoaded={() => setCanvasLoaded(true)}
+                            onError={reportCanvasError}
+                            hidden={canvasHidden}
+                            readOnly={isMobile}
+                          />
+                        </Suspense>
+                      )}
+                    </BrowserOnly>
+                  ) : null}
+                </div>
+
+                {isMobile && current && !preview && !canvasPending ? (
+                  <button
+                    type="button"
+                    className={styles.historyFab}
+                    onClick={openHistory}
+                    title="版本历史">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    <span>版本历史</span>
+                  </button>
                 ) : null}
 
                 {current || canvasPending ? (
@@ -1366,10 +2156,67 @@ export default function WhiteboardPage(): React.ReactNode {
                     </button>
                   </div>
                 ) : null}
+
+                {preview && current && current.boardId ? (
+                  <div className={styles.previewMount}>
+                    <HistoryPreview
+                      key={`${current.boardId}-${preview.rev}-${preview.nonce}`}
+                      boardId={current.boardId}
+                      boardPath={current.path}
+                      boardTitle={current.title}
+                      rev={preview.rev}
+                      currentRev={current.rev}
+                      currentContent={current.content}
+                      isMobile={isMobile}
+                      initialSelectIds={preview.selectIds}
+                      initialCompare={preview.compare}
+                      onExit={exitPreview}
+                      onBeforeRestore={beforeRestore}
+                      onRestored={handlePreviewRestored}
+                      onConflict={handlePreviewConflict}
+                      onCopyDone={handleCopyDone}
+                      onHistoryChanged={handleHistoryChanged}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
 
+          <HistoryDrawer
+            open={drawerOpen && authed}
+            onClose={() => setDrawerOpen(false)}
+            boardId={
+              current?.boardId ??
+              (boards || []).find((b) => b.path === current?.path)?.board_id ??
+              null
+            }
+            boardTitle={current?.title ?? ''}
+            currentRev={current?.rev ?? 0}
+            isMobile={isMobile}
+            previewRev={preview?.rev ?? null}
+            protection={protection}
+            draftCount={draftCount}
+            refreshKey={historyKey}
+            onPreview={openPreview}
+            getNameRev={getNameRev}
+            onTrashRestored={handleTrashRestored}
+            onChanged={handleHistoryChanged}
+          />
+          {draftsDialog && draftsDialog.length > 0 ? (
+            <LocalDraftDialog
+              open
+              drafts={draftsDialog}
+              currentContent={current?.content ?? ''}
+              busy={draftBusy}
+              onClose={() => {
+                if (!draftBusy) setDraftsDialog(null);
+              }}
+              onDiscard={(rows) => void handleDiscardDrafts(rows)}
+              onRestore={(draft) => void handleRestoreDraft(draft)}
+              onSaveAs={(draft) => void handleSaveDraftAsBoard(draft)}
+            />
+          ) : null}
           <NameDialog
             open={dialog !== null}
             mode={shownDialog?.mode === 'rename' ? 'rename' : 'create'}
