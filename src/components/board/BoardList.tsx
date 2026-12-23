@@ -473,6 +473,7 @@ export default function BoardList({
   variant = 'sidebar',
   readOnly = false,
   headerStatus,
+  searchAction,
   onSelect,
   onCreate,
   onFit,
@@ -667,13 +668,18 @@ export default function BoardList({
       </div>
 
       <div className={styles.searchWrap}>
-        <input
-          type="search"
-          className={styles.search}
-          value={keyword}
-          placeholder="搜索白板"
-          onChange={(e) => setKeyword(e.target.value)}
-        />
+        <div className={styles.searchRow}>
+          <input
+            type="search"
+            className={styles.search}
+            value={keyword}
+            placeholder="搜索白板"
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+          {searchAction ? (
+            <div className={styles.searchAction}>{searchAction}</div>
+          ) : null}
+        </div>
       </div>
 
       <div className={clsx('menu', 'thin-scrollbar', styles.sidebarScroll)}>

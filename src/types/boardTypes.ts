@@ -98,6 +98,7 @@ export type BoardListProps = {
   variant?: 'sidebar' | 'mobile';
   readOnly?: boolean;
   headerStatus?: ReactNode;
+  searchAction?: ReactNode;
   onSelect: (path: string) => void;
   onCreate: () => void;
   onFit: () => void;

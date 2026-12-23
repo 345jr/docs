@@ -48,12 +48,15 @@
 .sidebarTitle {
   font-weight: var(--ifm-font-weight-bold);
   font-size: 0.9rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sidebarActions {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .iconBtn {
@@ -85,20 +88,40 @@
   flex-shrink: 0;
 }
 
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.searchAction {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .search {
-  width: 100%;
-  padding: 0.3rem 0.5rem;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 0.55rem;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--ifm-font-color-base);
   background: var(--ifm-background-color);
   border: 1px solid var(--ifm-color-emphasis-300);
   border-radius: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search::placeholder {
+  color: var(--ifm-color-emphasis-500);
 }
 
 .search:focus {
   outline: none;
   border-color: var(--ifm-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ifm-color-primary) 16%, transparent);
 }
 
 .sidebarList {
@@ -456,15 +479,12 @@
 }
 
 .sidebarStatus {
-  margin-left: auto;
+  margin-right: auto;
   flex-shrink: 1;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.3rem;
   min-width: 0;
-  padding-right: 0.25rem;
-  background: transparent;
 }
 
 .sidebarStatus:empty {
@@ -1085,25 +1105,34 @@
   white-space: nowrap;
 }
 
+.saveOnly {
+  gap: 0;
+  padding: 2px;
+}
+
 .saveDot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--ifm-color-emphasis-400);
   flex-shrink: 0;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .saveBusy .saveDot {
   background: var(--ifm-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ifm-color-primary) 18%, transparent);
   animation: savePulse 1s ease-in-out infinite;
 }
 
 .saveDirty .saveDot {
   background: var(--ifm-color-warning, #e6a700);
+  box-shadow: 0 0 0 3px rgba(230, 167, 0, 0.18);
 }
 
 .saveOk .saveDot {
   background: var(--ifm-color-success, #2e8555);
+  box-shadow: 0 0 0 3px rgba(46, 133, 85, 0.18);
 }
 
 .saveError {
@@ -1113,6 +1142,7 @@
 .saveError .saveDot,
 .saveConflict .saveDot {
   background: var(--ifm-color-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ifm-color-danger) 18%, transparent);
 }
 
 .saveConflict {

@@ -3,13 +3,10 @@ import clsx from 'clsx';
 import type {SaveIndicatorProps} from '../../types/boardTypes';
 import styles from './styles.module.css';
 
-function relativeTime(ts: number | null): string {
-  if (!ts) return '';
-  const diff = Math.round((Date.now() - ts) / 1000);
-  if (diff < 5) return '刚刚';
-  if (diff < 60) return `${diff} 秒前`;
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
-  return `${Math.floor(diff / 3600)} 小时前`;
+function formatClock(ts: number): string {
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export default function SaveIndicator({
@@ -20,7 +17,8 @@ export default function SaveIndicator({
 }: SaveIndicatorProps): React.ReactNode {
   if (status === 'conflict') {
     return (
-      <span className={clsx(styles.save, styles.saveConflict)}>
+      <span className={clsx(styles.save, styles.saveConflict)} role="status">
+        <span className={styles.saveDot} aria-hidden="true" />
         别处已修改
         <button type="button" className={styles.saveLink} onClick={onReload}>
           载入最新
@@ -34,7 +32,8 @@ export default function SaveIndicator({
 
   if (status === 'error') {
     return (
-      <span className={clsx(styles.save, styles.saveError)}>
+      <span className={clsx(styles.save, styles.saveError)} role="status">
+        <span className={styles.saveDot} aria-hidden="true" />
         保存失败
         <button type="button" className={styles.saveLink} onClick={onRetry}>
           重试
@@ -43,29 +42,30 @@ export default function SaveIndicator({
     );
   }
 
-  const text =
+  const label =
     status === 'saving'
       ? '保存中…'
       : status === 'dirty'
         ? '未保存'
-        : status === 'saved'
-          ? `已保存 · ${relativeTime(savedAt)}`
-          : savedAt
-            ? `已保存 · ${relativeTime(savedAt)}`
-            : '';
+        : savedAt
+          ? `已保存 · ${formatClock(savedAt)}`
+          : '';
 
-  if (!text) return null;
+  if (!label) return null;
 
   return (
     <span
       className={clsx(
         styles.save,
+        styles.saveOnly,
         status === 'saving' && styles.saveBusy,
         status === 'dirty' && styles.saveDirty,
-        status === 'saved' && styles.saveOk,
-      )}>
+        (status === 'saved' || (status === 'idle' && savedAt)) && styles.saveOk,
+      )}
+      role="status"
+      title={label}
+      aria-label={label}>
       <span className={styles.saveDot} aria-hidden="true" />
-      {text}
     </span>
   );
 }

@@ -86,36 +86,38 @@
   color: var(--ifm-color-emphasis-600);
 }
 
-.statusCluster {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-
 .historyBtn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
+  height: 30px;
+  padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--ifm-color-emphasis-300);
   background: transparent;
-  color: var(--ifm-color-emphasis-800);
+  color: var(--ifm-color-emphasis-700);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.historyBtn:hover {
+.historyBtn:hover:not(:disabled) {
   background: var(--ifm-color-emphasis-100);
+  border-color: var(--ifm-color-emphasis-400);
   color: var(--ifm-font-color-base);
 }
 
+.historyBtn:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 1px;
+}
+
 .historyBtn:disabled {
-  opacity: 0.5;
-  cursor: default;
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .historyFab {
