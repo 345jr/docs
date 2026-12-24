@@ -34,6 +34,7 @@ import {
 } from '../utils/boardDraft';
 import type {HistoryHint, LocalDraft, RestoreResult} from '../types/boardHistoryTypes';
 import {
+  BoardApiError,
   ConflictError,
   createBoard,
   deleteBoard,
@@ -354,6 +355,7 @@ function snapshotPending(pending: PendingSave): PendingSave {
     const cloned = JSON.parse(JSON.stringify(scene)) as Scene;
     return {
       ...pending,
+      requestId: newRequestId(),
       change: {
         elements: cloned.elements,
         appState: cloned.appState,
@@ -754,7 +756,7 @@ export default function WhiteboardPage(): React.ReactNode {
   const doFlushItem = async (
     pending: PendingSave,
     cur: Current,
-    opts: {force?: boolean; retried?: boolean; allowMerge?: boolean; isTail?: boolean} = {},
+    opts: {force?: boolean; retried?: boolean; allowMerge?: boolean; isTail?: boolean; reuseRetried?: boolean} = {},
   ): Promise<boolean> => {
     let scene: Scene;
     try {
@@ -858,6 +860,15 @@ export default function WhiteboardPage(): React.ReactNode {
       }
       return true;
     } catch (err) {
+      if (
+        err instanceof BoardApiError &&
+        err.code === 'request_reuse' &&
+        !opts.reuseRetried
+      ) {
+        pending.requestId = newRequestId();
+        setStatus('dirty');
+        return doFlushItem(pending, cur, {...opts, reuseRetried: true});
+      }
       if (err instanceof ConflictError) {
         if (opts.allowMerge !== false && !opts.retried && !opts.force) {
           try {
