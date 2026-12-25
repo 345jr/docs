@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import clsx from 'clsx';
-import Link from '@docusaurus/Link';
 
 import heroBg from '../../../static/img/home/hero-meadow-20261013-111741-0.jpg';
 import slideSow from '../../../static/img/home/slide-sow.jpg';
@@ -295,25 +294,8 @@ export default function CloverHome(): React.ReactNode {
       ))}
 
       <div className={styles.stage}>
+        <h1 className={styles.srOnly}>Lopop Docs，让知识像四叶草一样生长</h1>
         <Carousel />
-
-        <aside className={clsx(styles.copy, styles.fadeUp)} style={{animationDelay: '0.24s'}}>
-          <p className={styles.eyebrow}>
-            <Clover className={styles.eyebrowIcon} />
-            Lopop Docs
-          </p>
-          <h1 className={styles.headline}>让知识像四叶草一样生长</h1>
-          <p className={styles.lead}>
-            这里是 Lopop 的个人知识库：读到、想到、做过的东西都写下来，沉淀成能反复查阅的笔记，也随时在线编辑、画白板。
-          </p>
-          <Link className={styles.cta} to="/docs/writing/create-a-document">
-            开始阅读
-          </Link>
-          <div className={styles.links}>
-            <Link to="/editor">在线编辑</Link>
-            <Link to="/whiteboard">私有白板</Link>
-          </div>
-        </aside>
       </div>
 
       <svg

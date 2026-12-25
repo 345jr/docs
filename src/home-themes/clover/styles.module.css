@@ -26,17 +26,28 @@
   max-width: 1400px;
   margin: 0 auto;
   padding: clamp(1rem, 3vh, 2.5rem) clamp(1.5rem, 4vw, 4rem) clamp(3.5rem, 8vh, 6rem);
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: clamp(1.5rem, 3vw, 3.25rem);
+  justify-content: center;
 }
 
-/* ---------- 左侧轮播 ---------- */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 轮播 ---------- */
 
 .showcase {
   min-width: 0;
-  width: min(100%, calc((100dvh - var(--ifm-navbar-height, 60px) - 10.5rem) * 16 / 9));
+  width: min(100%, 1120px, calc((100dvh - var(--ifm-navbar-height, 60px) - 11rem) * 16 / 9));
   outline: none;
 }
 
@@ -225,105 +236,6 @@
   outline-offset: 2px;
 }
 
-/* ---------- 右侧文字 ---------- */
-
-.copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: clamp(0.75rem, 1.4vh, 1.1rem);
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #2f9e4f;
-}
-
-.eyebrowIcon {
-  width: 16px;
-  height: auto;
-}
-
-.headline {
-  margin: 0;
-  font-size: clamp(1.5rem, 2.05vw, 2.1rem);
-  line-height: 1.32;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #1f3d28;
-  text-wrap: balance;
-}
-
-.lead {
-  margin: 0;
-  font-size: clamp(0.88rem, 0.98vw, 0.98rem);
-  line-height: 1.9;
-  color: #3f5a47;
-}
-
-.cta {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 0.35rem;
-  padding: 0.7rem 1.7rem;
-  border-radius: 999px;
-  background: #2f9e4f;
-  color: #ffffff;
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-decoration: none;
-  box-shadow: 0 10px 24px rgba(47, 158, 79, 0.28);
-  transition:
-    transform 0.3s cubic-bezier(0.22, 0.8, 0.32, 1),
-    box-shadow 0.3s ease,
-    background-color 0.3s ease;
-}
-
-.cta:hover {
-  background: #278d44;
-  color: #ffffff;
-  text-decoration: none;
-  transform: translateY(-2px);
-  box-shadow: 0 16px 32px rgba(47, 158, 79, 0.34);
-}
-
-.cta:focus-visible {
-  outline: 2px solid rgba(47, 158, 79, 0.7);
-  outline-offset: 3px;
-}
-
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.25rem;
-  font-size: 0.88rem;
-}
-
-.links a {
-  color: #2e7d46;
-  text-decoration: none;
-  border-bottom: 1px solid rgba(46, 125, 70, 0.3);
-  padding-bottom: 2px;
-  transition:
-    color 0.25s ease,
-    border-color 0.25s ease;
-}
-
-.links a:hover {
-  color: #1f5c31;
-  border-bottom-color: #1f5c31;
-  text-decoration: none;
-}
-
 /* ---------- 背景装饰 ---------- */
 
 .cloverFloat {
@@ -431,28 +343,6 @@
     0 40px 70px rgba(0, 0, 0, 0.35);
 }
 
-:global([data-theme='dark']) .headline {
-  color: #eaf6ec;
-}
-
-:global([data-theme='dark']) .lead {
-  color: #bcd9c3;
-}
-
-:global([data-theme='dark']) .eyebrow {
-  color: #5fd08a;
-}
-
-:global([data-theme='dark']) .links a {
-  color: #7fdc9f;
-  border-bottom-color: rgba(127, 220, 159, 0.35);
-}
-
-:global([data-theme='dark']) .links a:hover {
-  color: #a8ecc0;
-  border-bottom-color: #a8ecc0;
-}
-
 :global([data-theme='dark']) .cloverFloat {
   color: rgba(110, 200, 125, 0.7);
 }
@@ -492,8 +382,7 @@
 
   .stage {
     height: auto;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+    align-items: flex-start;
     padding: 1.25rem 1.25rem 6rem;
   }
 
@@ -511,10 +400,6 @@
     align-items: flex-start;
     gap: 0.75rem;
   }
-
-  .copy {
-    max-width: 560px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -528,7 +413,6 @@
 
   .track,
   .dot,
-  .cta,
   .arrow {
     transition: none;
   }
