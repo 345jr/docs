@@ -18,6 +18,7 @@ export type BoardMember = {
 export type BoardLayout = {
   groups: BoardGroup[];
   members: BoardMember[];
+  featured: string[];
 };
 
 export type BoardSummary = {
@@ -27,6 +28,8 @@ export type BoardSummary = {
   updated_at: string;
   featured?: boolean;
   group?: string;
+  featuredRank?: number;
+  groupRank?: number;
   board_id?: string;
 };
 

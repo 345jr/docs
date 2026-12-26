@@ -177,6 +177,19 @@ export default function HistoryPreview({
   const epochRef = useRef(0);
   const histApiRef = useRef<ExcalidrawApi | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const updateView = useCallback(() => {
+    if (!hostRef.current) return;
+    const next = readView(histApiRef.current);
+    setView((prev) =>
+      prev.scrollX === next.scrollX &&
+      prev.scrollY === next.scrollY &&
+      prev.zoom === next.zoom &&
+      prev.offsetLeft === next.offsetLeft &&
+      prev.offsetTop === next.offsetTop
+        ? prev
+        : next,
+    );
+  }, []);
   const leftApiRef = useRef<ExcalidrawApi | null>(null);
   const rightApiRef = useRef<ExcalidrawApi | null>(null);
   const syncLockRef = useRef(0);
@@ -280,16 +293,12 @@ export default function HistoryPreview({
   useEffect(() => {
     if (!newRequestId) return undefined;
     if (!selectionMode && !compare.on) {
-      const id = window.setInterval(() => {
-        if (hostRef.current) setView(readView(histApiRef.current));
-      }, 250);
+      const id = window.setInterval(updateView, 250);
       return () => window.clearInterval(id);
     }
-    const id = window.setInterval(() => {
-      if (hostRef.current) setView(readView(histApiRef.current));
-    }, 180);
+    const id = window.setInterval(updateView, 180);
     return () => window.clearInterval(id);
-  }, [selectionMode, compare.on, loading, error]);
+  }, [selectionMode, compare.on, loading, error, updateView]);
 
   useEffect(() => {
     setSelected((prev) => prev);
@@ -1049,9 +1058,7 @@ export default function HistoryPreview({
                   setCanvasReady(true);
                 }}
                 onLoaded={() => setCanvasReady(true)}
-                onViewport={() => {
-                  if (hostRef.current) setView(readView(histApiRef.current));
-                }}
+                onViewport={updateView}
               />
             </Suspense>
 

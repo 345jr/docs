@@ -19,7 +19,9 @@ export function sameBoardList(
       x.size !== y.size ||
       x.updated_at !== y.updated_at ||
       (x.group || '') !== (y.group || '') ||
-      !!x.featured !== !!y.featured
+      !!x.featured !== !!y.featured ||
+      x.featuredRank !== y.featuredRank ||
+      x.groupRank !== y.groupRank
     ) {
       return false;
     }

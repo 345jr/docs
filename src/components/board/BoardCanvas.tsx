@@ -45,20 +45,6 @@ function localizeCanvasText(root: HTMLElement): void {
   }
 }
 
-const searchIcon = (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.5"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true">
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="m20 20-4.2-4.2" />
-  </svg>
-);
-
 const PAINT_TIMEOUT_MS = 15000;
 
 type BoundaryProps = {
@@ -175,20 +161,29 @@ export default function BoardCanvas({
   const reportedRef = useRef(false);
   const validatedRef = useRef(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const onErrorRef = useRef(onError);
+  const onLoadedRef = useRef(onLoaded);
+  const onReadyRef = useRef(onReady);
+  const onChangeRef = useRef(onChange);
+  const onViewportRef = useRef(onViewport);
+  const readOnlyRef = useRef(readOnly);
+  onErrorRef.current = onError;
+  onLoadedRef.current = onLoaded;
+  onReadyRef.current = onReady;
+  onChangeRef.current = onChange;
+  onViewportRef.current = onViewport;
+  readOnlyRef.current = readOnly;
 
-  const report = useCallback(
-    (message: string) => {
-      if (reportedRef.current) return;
-      reportedRef.current = true;
-      setIssue(message);
-      onError?.(message);
-    },
-    [onError],
-  );
+  const report = useCallback((message: string) => {
+    if (reportedRef.current) return;
+    reportedRef.current = true;
+    setIssue(message);
+    onErrorRef.current?.(message);
+  }, []);
 
   useEffect(() => {
-    if (ready && mod) onLoaded?.();
-  }, [ready, mod, onLoaded]);
+    if (ready && mod) onLoadedRef.current?.();
+  }, [ready, mod]);
 
   useEffect(() => {
     if (validatedRef.current) return;
@@ -240,7 +235,12 @@ export default function BoardCanvas({
       const api = apiRef.current;
       if (!api) return;
       fittedPathRef.current = path;
-      api.scrollToContent(undefined, {fitToContent: true, animate: false});
+      api.scrollToContent(undefined, {
+        fitToContent: true,
+        animate: false,
+        minZoom: 0.55,
+        maxZoom: 1,
+      });
     }, 180);
     return () => window.clearTimeout(timer);
   }, [readOnly, ready, issue, path]);
@@ -310,12 +310,55 @@ export default function BoardCanvas({
     };
   }, [ready, mod]);
 
+  const serializeRef = useRef<ExcalidrawModule['serializeAsJSON'] | null>(null);
+  serializeRef.current = mod ? mod.serializeAsJSON : null;
+
+  const handleApi = useCallback((api: unknown) => {
+    const typed = api as ExcalidrawApi;
+    apiRef.current = typed;
+    onReadyRef.current(typed);
+  }, []);
+
+  const handleChange = useCallback(
+    (
+      elements: readonly unknown[],
+      appState: unknown,
+      files: Record<string, unknown>,
+    ) => {
+      paintedRef.current = true;
+      const a = appState as unknown as Record<string, unknown>;
+      onViewportRef.current?.({
+        scrollX: a.scrollX,
+        scrollY: a.scrollY,
+        zoom: a.zoom,
+      });
+      if (readOnlyRef.current) return;
+      const sig = changeSignature(elements, files as Record<string, unknown>);
+      if (sig === lastSigRef.current) return;
+      lastSigRef.current = sig;
+      onChangeRef.current({
+        elements,
+        appState: a,
+        files,
+        serialize: () =>
+          JSON.parse(
+            serializeRef.current!(
+              elements as never,
+              appState as never,
+              files as never,
+              'local',
+            ),
+          ) as Scene,
+      });
+    },
+    [],
+  );
+
   if (issue) return null;
 
   if (!ready || !mod) return null;
 
-  const {Excalidraw, MainMenu, serializeAsJSON} = mod;
-  const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+  const {Excalidraw} = mod;
 
   return (
     <div
@@ -330,57 +373,9 @@ export default function BoardCanvas({
           theme={theme}
           viewModeEnabled={readOnly}
           initialData={initialRef.current}
-          excalidrawAPI={(api) => {
-            apiRef.current = api as unknown as ExcalidrawApi;
-            onReady(api as unknown as ExcalidrawApi);
-          }}
-          onChange={(elements, appState, files) => {
-            paintedRef.current = true;
-            if (onViewport) {
-              const a = appState as unknown as Record<string, unknown>;
-              onViewport({scrollX: a.scrollX, scrollY: a.scrollY, zoom: a.zoom});
-            }
-            if (readOnly) return;
-            const sig = changeSignature(elements, files as Record<string, unknown>);
-            if (sig === lastSigRef.current) return;
-            lastSigRef.current = sig;
-            onChange({
-              elements,
-              appState: appState as unknown as Record<string, unknown>,
-              files: files as unknown as Record<string, unknown>,
-              serialize: () =>
-                JSON.parse(
-                  serializeAsJSON(
-                    elements as never,
-                    appState as never,
-                    files as never,
-                    'local',
-                  ),
-                ) as Scene,
-            });
-          }}>
-          <MainMenu>
-            <MainMenu.DefaultItems.LoadScene />
-            <MainMenu.DefaultItems.SaveToActiveFile />
-            <MainMenu.DefaultItems.Export />
-            <MainMenu.DefaultItems.SaveAsImage />
-            <MainMenu.Item
-              icon={searchIcon}
-              shortcut={isMac ? 'Cmd+F' : 'Ctrl+F'}
-              data-testid="search-menu-button"
-              onSelect={() => {
-                apiRef.current?.updateScene({
-                  appState: {openSidebar: {name: 'default', tab: 'search'}},
-                });
-              }}>
-              在画布中查找
-            </MainMenu.Item>
-            <MainMenu.DefaultItems.Help />
-            <MainMenu.DefaultItems.ClearCanvas />
-            <MainMenu.Separator />
-            <MainMenu.DefaultItems.ChangeCanvasBackground />
-          </MainMenu>
-        </Excalidraw>
+          excalidrawAPI={handleApi}
+          onChange={handleChange}
+        />
       </CanvasErrorBoundary>
     </div>
   );

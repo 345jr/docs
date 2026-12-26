@@ -26,7 +26,7 @@ import type {
   BoardListProps,
   BoardSummary,
 } from '../../types/boardTypes';
-import {FEATURED_GROUP_ID, buildLayout, groupOf} from '../../utils/boardLayout';
+import {FEATURED_GROUP_ID, buildLayout, buildLayoutFromSections, groupOf} from '../../utils/boardLayout';
 import {formatBytes} from '../../utils/boardScene';
 import GroupManagerModal from './GroupManagerModal';
 import {GroupIcon} from './boardGroupIcons';
@@ -159,29 +159,50 @@ type Section = {
   boards: BoardSummary[];
 };
 
+function rowDndId(sectionId: string, path: string): string {
+  return `${sectionId}::${path}`;
+}
+
+function parseRowDndId(id: string): {sectionId: string; path: string} | null {
+  const idx = id.indexOf('::');
+  if (idx < 0) return null;
+  return {sectionId: id.slice(0, idx), path: id.slice(idx + 2)};
+}
+
+function sortByRank(list: BoardSummary[], key: 'featuredRank' | 'groupRank'): BoardSummary[] {
+  return list
+    .map((board, index) => ({board, index}))
+    .sort((a, b) => {
+      const ra = a.board[key] ?? Infinity;
+      const rb = b.board[key] ?? Infinity;
+      if (ra !== rb) return ra - rb;
+      return a.index - b.index;
+    })
+    .map((item) => item.board);
+}
+
 function bucketize(boards: BoardSummary[], groups: BoardGroup[]): Section[] {
   const buckets = new Map<string, BoardSummary[]>();
   for (const g of groups) buckets.set(g.id, []);
+  const featured: BoardSummary[] = [];
   const ungrouped: BoardSummary[] = [];
   for (const b of boards) {
-    const bucket = buckets.get(groupOf(b));
+    if (b.featured) featured.push(b);
+    const group = groupOf(b);
+    const bucket = buckets.get(group);
     if (bucket) bucket.push(b);
-    else ungrouped.push(b);
+    else if (!group) ungrouped.push(b);
   }
-  const sections: Section[] = groups.map((g) => ({
-    id: g.id,
-    group: g,
-    boards: buckets.get(g.id) || [],
-  }));
+  const sections: Section[] = groups.map((g) => {
+    const list = buckets.get(g.id) || [];
+    return {
+      id: g.id,
+      group: g,
+      boards: g.id === FEATURED_GROUP_ID ? sortByRank(featured, 'featuredRank') : sortByRank(list, 'groupRank'),
+    };
+  });
   sections.push({id: '', group: null, boards: ungrouped});
   return sections;
-}
-
-function sectionIdOf(sections: Section[], path: string): string | null {
-  for (const s of sections) {
-    if (s.boards.some((b) => b.path === path)) return s.id;
-  }
-  return null;
 }
 
 type RowHandlers = {
@@ -190,7 +211,8 @@ type RowHandlers = {
   onSummary: (board: BoardSummary) => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
-  onMove: (board: BoardSummary, groupId: string) => void;
+  onToggleFeatured: (board: BoardSummary) => void;
+  onMoveGroup: (board: BoardSummary, groupId: string) => void;
 };
 
 type RowShellProps = {
@@ -219,7 +241,7 @@ function RowShell({
   dragging,
 }: RowShellProps): React.ReactNode {
   const groupId = groupOf(board);
-  const inFeatured = groupId === FEATURED_GROUP_ID;
+  const inFeatured = !!board.featured;
   const customGroups = groups.filter((g) => g.id !== FEATURED_GROUP_ID);
   const rowContent = (
     <div className={clsx(styles.row, active && styles.rowActive)}>
@@ -269,7 +291,7 @@ function RowShell({
             <ContextMenu.Popup className={styles.menu}>
               <ContextMenu.Item
                 className={clsx(styles.menuItem, styles.menuItemFeatured)}
-                onClick={() => handlers.onMove(board, inFeatured ? '' : FEATURED_GROUP_ID)}>
+                onClick={() => handlers.onToggleFeatured(board)}>
                 <span className={styles.menuIcon}>
                   <GroupIcon icon="crown" />
                 </span>
@@ -300,7 +322,7 @@ function RowShell({
                             key={g.id}
                             className={styles.menuItem}
                             disabled={g.id === groupId}
-                            onClick={() => handlers.onMove(board, g.id)}>
+                            onClick={() => handlers.onMoveGroup(board, g.id)}>
                             <span className={styles.menuIcon} style={{color: g.color}}>
                               <GroupIcon icon={g.icon} />
                             </span>
@@ -314,7 +336,7 @@ function RowShell({
                       <ContextMenu.Item
                         className={styles.menuItem}
                         disabled={!groupId}
-                        onClick={() => handlers.onMove(board, '')}>
+                        onClick={() => handlers.onMoveGroup(board, '')}>
                         <span className={styles.menuIcon}>
                           <IconInbox />
                         </span>
@@ -357,7 +379,7 @@ function RowShell({
                 <span className={styles.menuIcon}>
                   <IconTrash />
                 </span>
-                <span className={styles.menuLabel}>删除</span>
+                <span className={styles.menuLabel}>移入回收站</span>
               </ContextMenu.Item>
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
@@ -367,13 +389,16 @@ function RowShell({
   );
 }
 
-function SortableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'>) {
+function SortableBoardRow(
+  props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'> & {dndId: string},
+) {
+  const {dndId, ...shell} = props;
   const {listeners, setNodeRef, transform, transition, isDragging} = useSortable({
-    id: props.board.path,
+    id: dndId,
   });
   return (
     <RowShell
-      {...props}
+      {...shell}
       setNodeRef={setNodeRef}
       style={{transform: CSS.Transform.toString(transform), transition}}
       listeners={listeners as Record<string, unknown> | undefined}
@@ -381,12 +406,14 @@ function SortableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'l
     />
   );
 }
-
-function DraggableBoardRow(props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'>) {
-  const {listeners, setNodeRef, isDragging} = useDraggable({id: props.board.path});
+function DraggableBoardRow(
+  props: Omit<RowShellProps, 'setNodeRef' | 'style' | 'listeners' | 'dragging'> & {dndId: string},
+) {
+  const {dndId, ...shell} = props;
+  const {listeners, setNodeRef, isDragging} = useDraggable({id: dndId});
   return (
     <RowShell
-      {...props}
+      {...shell}
       setNodeRef={setNodeRef}
       listeners={listeners as Record<string, unknown> | undefined}
       dragging={isDragging}
@@ -419,6 +446,7 @@ function BoardSection({
 }: SectionProps): React.ReactNode {
   const {setNodeRef, isOver} = useDroppable({id: `${SECTION_PREFIX}${section.id}`});
   const rows = section.boards.map((board) => {
+    const dndId = rowDndId(section.id, board.path);
     const rowProps = {
       board,
       active: board.path === activePath,
@@ -427,12 +455,12 @@ function BoardSection({
       handlers,
     };
     if (readOnly) {
-      return <RowShell key={board.path} {...rowProps} readOnly />;
+      return <RowShell key={dndId} {...rowProps} readOnly />;
     }
     return section.id ? (
-      <SortableBoardRow key={board.path} {...rowProps} />
+      <SortableBoardRow key={dndId} {...rowProps} dndId={dndId} />
     ) : (
-      <DraggableBoardRow key={board.path} {...rowProps} />
+      <DraggableBoardRow key={dndId} {...rowProps} dndId={dndId} />
     );
   });
 
@@ -469,7 +497,7 @@ function BoardSection({
       ) : null}
       {section.id ? (
         <SortableContext
-          items={section.boards.map((b) => b.path)}
+          items={section.boards.map((b) => rowDndId(section.id, b.path))}
           strategy={verticalListSortingStrategy}>
           {list}
         </SortableContext>
@@ -557,23 +585,32 @@ export default function BoardList({
 
   const commit = useCallback(
     (nextSections: Section[]) => {
-      onLayoutChange(buildLayout(groups, nextSections.flatMap((s) => s.boards)));
+      onLayoutChange(buildLayoutFromSections(groups, nextSections));
     },
     [groups, onLayoutChange],
   );
 
-  const moveBoard = useCallback(
+  const toggleFeatured = useCallback(
+    (board: BoardSummary) => {
+      const next = allSections.map((s) => {
+        if (s.id !== FEATURED_GROUP_ID) return s;
+        if (board.featured) {
+          return {...s, boards: s.boards.filter((b) => b.path !== board.path)};
+        }
+        return {...s, boards: [{...board, featured: true}, ...s.boards]};
+      });
+      commit(next);
+    },
+    [allSections, commit],
+  );
+
+  const moveToGroup = useCallback(
     (board: BoardSummary, groupId: string) => {
-      const next = allSections.map((s) => ({
-        ...s,
-        boards: s.boards.filter((b) => b.path !== board.path),
-      }));
-      const target = next.find((s) => s.id === groupId);
-      if (!target) return;
-      target.boards.unshift({
-        ...board,
-        group: groupId,
-        featured: groupId === FEATURED_GROUP_ID,
+      const next = allSections.map((s) => {
+        if (s.id === FEATURED_GROUP_ID) return s;
+        const boards = s.boards.filter((b) => b.path !== board.path);
+        if (s.id !== groupId) return {...s, boards};
+        return {...s, boards: [{...board, group: groupId}, ...boards]};
       });
       commit(next);
     },
@@ -587,33 +624,36 @@ export default function BoardList({
       onSummary,
       onRename,
       onDelete,
-      onMove: moveBoard,
+      onToggleFeatured: toggleFeatured,
+      onMoveGroup: moveToGroup,
     }),
-    [onSelect, onInfo, onSummary, onRename, onDelete, moveBoard],
+    [onSelect, onInfo, onSummary, onRename, onDelete, toggleFeatured, moveToGroup],
   );
 
   const handleDragStart = ({active}: DragStartEvent) => {
-    setDragPath(String(active.id));
+    const parsed = parseRowDndId(String(active.id));
+    setDragPath(parsed ? parsed.path : null);
   };
 
   const handleDragEnd = ({active, over}: DragEndEvent) => {
     setDragPath(null);
     if (!over) return;
-    const activePath = String(active.id);
+    const activeParsed = parseRowDndId(String(active.id));
+    if (!activeParsed) return;
+    const activePath = activeParsed.path;
+    const fromId = activeParsed.sectionId;
     const overId = String(over.id);
     const overIsSection = overId.startsWith(SECTION_PREFIX);
-    const fromId = sectionIdOf(allSections, activePath);
-    const toId = overIsSection
-      ? overId.slice(SECTION_PREFIX.length)
-      : sectionIdOf(allSections, overId);
-    if (fromId === null || toId === null) return;
+    const overRow = overIsSection ? null : parseRowDndId(overId);
+    const toId = overIsSection ? overId.slice(SECTION_PREFIX.length) : overRow?.sectionId;
+    if (toId === undefined) return;
 
     if (fromId === toId) {
-      if (toId === '' || overIsSection) return;
+      if (!toId || overIsSection || !overRow) return;
       const section = allSections.find((s) => s.id === fromId);
       if (!section) return;
       const fromIndex = section.boards.findIndex((b) => b.path === activePath);
-      const toIndex = section.boards.findIndex((b) => b.path === overId);
+      const toIndex = section.boards.findIndex((b) => b.path === overRow.path);
       if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
       commit(
         allSections.map((s) =>
@@ -629,19 +669,57 @@ export default function BoardList({
       .flatMap((s) => s.boards)
       .find((b) => b.path === activePath);
     if (!moving) return;
-    const next = allSections.map((s) => ({
-      ...s,
-      boards: s.boards.filter((b) => b.path !== activePath),
-    }));
-    const target = next.find((s) => s.id === toId);
+    const target = allSections.find((s) => s.id === toId);
     if (!target) return;
-    const overIndex = overIsSection
-      ? -1
-      : target.boards.findIndex((b) => b.path === overId);
-    target.boards.splice(overIndex < 0 ? target.boards.length : overIndex, 0, {
-      ...moving,
-      group: toId,
-      featured: toId === FEATURED_GROUP_ID,
+
+    if (toId === FEATURED_GROUP_ID) {
+      const next = allSections.map((s) => {
+        if (s.id !== FEATURED_GROUP_ID) return s;
+        const rest = s.boards.filter((b) => b.path !== activePath);
+        const overIndex = overRow
+          ? rest.findIndex((b) => b.path === overRow.path)
+          : -1;
+        const insertAt = overIndex < 0 ? 0 : overIndex;
+        const list = [...rest];
+        list.splice(insertAt, 0, {...moving, featured: true});
+        return {...s, boards: list};
+      });
+      commit(next);
+      return;
+    }
+
+    if (fromId === FEATURED_GROUP_ID) {
+      const next = allSections.map((s) => {
+        if (s.id === FEATURED_GROUP_ID) {
+          return {...s, boards: s.boards.filter((b) => b.path !== activePath)};
+        }
+        const rest = s.boards.filter((b) => b.path !== activePath);
+        if (s.id !== toId) return {...s, boards: rest};
+        const overIndex = overRow
+          ? rest.findIndex((b) => b.path === overRow.path)
+          : -1;
+        const updated = {...moving, featured: false, group: toId};
+        const insertAt = overIndex < 0 ? rest.length : overIndex;
+        const list = [...rest];
+        list.splice(insertAt, 0, updated);
+        return {...s, boards: list};
+      });
+      commit(next);
+      return;
+    }
+
+    const next = allSections.map((s) => {
+      if (s.id === FEATURED_GROUP_ID) return s;
+      const rest = s.boards.filter((b) => b.path !== activePath);
+      if (s.id !== toId) return {...s, boards: rest};
+      const overIndex = overRow
+        ? rest.findIndex((b) => b.path === overRow.path)
+        : -1;
+      const updated = {...moving, group: toId};
+      const insertAt = overIndex < 0 ? rest.length : overIndex;
+      const list = [...rest];
+      list.splice(insertAt, 0, updated);
+      return {...s, boards: list};
     });
     commit(next);
   };

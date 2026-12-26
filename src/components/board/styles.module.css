@@ -651,6 +651,13 @@
   padding: 0 1.25rem 1.1rem;
 }
 
+.fieldError {
+  margin: 8px 0 0;
+  color: #dc2626;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .fieldLabel {
   display: block;
   margin-bottom: 0.35rem;
@@ -1078,6 +1085,12 @@
 
 /* 只读查看时隐藏 Excalidraw 底部工具栏（主菜单/保存/导出等对查看无用） */
 .canvasHost.viewOnly :global(.App-bottom-bar) {
+  display: none !important;
+}
+
+.canvasHost :global(.dropdown-menu-group):has(a[href*="github.com/excalidraw"]),
+.canvasHost :global(.dropdown-menu-group):has(a[href*="github.com/excalidraw"]) ~ div[style*="height: 1px"],
+.canvasHost :global([data-testid="toggle-dark-mode"]) {
   display: none !important;
 }
 

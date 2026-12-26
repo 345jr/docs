@@ -801,9 +801,9 @@ export default function HistoryDrawer({
         </>
       )}
 
-      {stats ? (
+      {stats && tab === 'versions' && boardId ? (
         <div className={styles.footer}>
-          共 {stats.versions} 个版本 · 自 V{stats.first_rev} 起
+          本白板共 {stats.versions} 个版本 · 自 V{stats.first_rev} 起
           {stats.first_at ? `（${localDayKey(stats.first_at)}）` : ''} · 历史压缩体积{' '}
           {formatBytes(stats.history_bytes)}
           {stats.deleted_events > 0 ? ` · 删除事件 ${stats.deleted_events}` : ''}

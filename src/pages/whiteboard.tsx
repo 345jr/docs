@@ -175,6 +175,8 @@ type NameDialogProps = {
   mode: 'create' | 'rename';
   initialTitle: string;
   busy: boolean;
+  error?: string;
+  onEdit?: () => void;
   onCancel: () => void;
   onSubmit: (title: string) => void;
 };
@@ -184,6 +186,8 @@ function NameDialog({
   mode,
   initialTitle,
   busy,
+  error,
+  onEdit,
   onCancel,
   onSubmit,
 }: NameDialogProps): React.ReactNode {
@@ -229,11 +233,21 @@ function NameDialog({
               autoFocus
               placeholder="例如：架构草图"
               onFocus={(e) => e.currentTarget.select()}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                onEdit?.();
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') submit();
               }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'board-name-error' : undefined}
             />
+            {error ? (
+              <p id="board-name-error" className={boardStyles.fieldError} role="alert">
+                {error}
+              </p>
+            ) : null}
           </div>
 
           <div className={boardStyles.modalFooter}>
@@ -277,7 +291,7 @@ function DeleteBoardDialog({
         <Dialog.Backdrop className={boardStyles.modalBackdrop} />
         <Dialog.Popup
           className={`${boardStyles.modal} ${boardStyles.confirmModal}`}
-          aria-label="删除白板">
+          aria-label="移入回收站">
           <div className={boardStyles.confirmHeader}>
             <span className={boardStyles.confirmIcon} aria-hidden="true">
               <svg
@@ -295,9 +309,9 @@ function DeleteBoardDialog({
             </span>
             <div className={boardStyles.confirmHeading}>
               <Dialog.Title className={boardStyles.confirmTitle} render={<h3 />}>
-                删除白板？
+                移入回收站？
               </Dialog.Title>
-              <p className={boardStyles.confirmSubtitle}>此操作不可撤销</p>
+              <p className={boardStyles.confirmSubtitle}>之后可以从回收站还原</p>
             </div>
             <Dialog.Close
               className={boardStyles.modalClose}
@@ -309,9 +323,9 @@ function DeleteBoardDialog({
 
           <div className={boardStyles.confirmBody}>
             <p className={boardStyles.confirmText}>
-              将永久删除「
+              将把「
               <strong className={boardStyles.confirmName}>{title}</strong>
-              」以及里面的全部内容，无法恢复。
+              」以及里面的全部内容移入回收站，可在版本历史 → 回收站中还原。
             </p>
           </div>
 
@@ -329,7 +343,7 @@ function DeleteBoardDialog({
               className={`${boardStyles.btn} ${boardStyles.btnDanger}`}
               onClick={onConfirm}
               disabled={busy}>
-              {busy ? '删除中…' : '删除白板'}
+              {busy ? '处理中…' : '移入回收站'}
             </button>
           </div>
         </Dialog.Popup>
@@ -441,6 +455,7 @@ export default function WhiteboardPage(): React.ReactNode {
     {mode: 'create'} | {mode: 'rename'; board: BoardSummary} | null
   >(null);
   const [dialogBusy, setDialogBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BoardSummary | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [infoTarget, setInfoTarget] = useState<BoardSummary | null>(null);
@@ -1507,11 +1522,12 @@ export default function WhiteboardPage(): React.ReactNode {
   const handleCreate = useCallback(
     async (title: string) => {
       if (mobileRef.current) return;
+      setDialogError(null);
       setDialogBusy(true);
       try {
         const path = titleToPath(title);
-        if (boards?.some((b) => b.path === path)) {
-          toast.error(`已存在同名白板：${path}`);
+        if (boards?.some((b) => b.path === path || b.title === title)) {
+          setDialogError('已有同名白板，请换一个名称');
           return;
         }
         const created = await createBoard({
@@ -1561,7 +1577,7 @@ export default function WhiteboardPage(): React.ReactNode {
         setProtection(created.board_id && !mobileRef.current ? 'ok' : 'off');
         toast.success('白板已创建');
       } catch (err) {
-        toast.error(errMsg(err));
+        setDialogError(errMsg(err));
       } finally {
         setDialogBusy(false);
       }
@@ -1574,9 +1590,18 @@ export default function WhiteboardPage(): React.ReactNode {
       if (mobileRef.current) return;
       const target = dialog?.mode === 'rename' ? dialog.board : null;
       if (!target) return;
+      const newPath = titleToPath(title);
+      if (
+        boards?.some(
+          (b) => b.path !== target.path && (b.path === newPath || b.title === title),
+        )
+      ) {
+        setDialogError('已有同名白板，请换一个名称');
+        return;
+      }
+      setDialogError(null);
       setDialogBusy(true);
       try {
-        const newPath = titleToPath(title);
         const res = await renameBoard({
           path: target.path,
           newPath: newPath === target.path ? target.path : newPath,
@@ -1605,12 +1630,12 @@ export default function WhiteboardPage(): React.ReactNode {
         void reloadList();
         toast.success('已重命名');
       } catch (err) {
-        toast.error(errMsg(err));
+        setDialogError(errMsg(err));
       } finally {
         setDialogBusy(false);
       }
     },
-    [dialog, reloadList],
+    [boards, dialog, reloadList],
   );
 
   const handleDelete = useCallback(async () => {
@@ -2051,13 +2076,19 @@ export default function WhiteboardPage(): React.ReactNode {
                 loading={loadingList}
                 collapsed={collapsed}
                 onSelect={(p) => void openBoard(p)}
-                onCreate={() => setDialog({mode: 'create'})}
+                onCreate={() => {
+                  setDialogError(null);
+                  setDialog({mode: 'create'});
+                }}
                 onFit={() => {
                   apiRef.current?.scrollToContent(undefined, {fitToContent: true});
                 }}
                 onInfo={(b) => setInfoTarget(b)}
                 onSummary={(b) => setSummaryTarget(b)}
-                onRename={(b) => setDialog({mode: 'rename', board: b})}
+                onRename={(b) => {
+                  setDialogError(null);
+                  setDialog({mode: 'rename', board: b});
+                }}
                 onDelete={(b) => setDeleteTarget(b)}
                 onLayoutChange={(layout) => void handleLayoutChange(layout)}
                 onToggleCollapse={() => setCollapsed((v) => !v)}
@@ -2117,6 +2148,12 @@ export default function WhiteboardPage(): React.ReactNode {
                   ) : null}
                 </div>
 
+                {isMobile && current && !preview ? (
+                  <div className={styles.readonlyBadge} role="status">
+                    只读查看 · 拖动平移，双指缩放
+                  </div>
+                ) : null}
+
                 {isMobile && current && !preview && !canvasPending ? (
                   <button
                     type="button"
@@ -2151,7 +2188,10 @@ export default function WhiteboardPage(): React.ReactNode {
                       <button
                         type="button"
                         className={styles.emptyAction}
-                        onClick={() => setDialog({mode: 'create'})}>
+                        onClick={() => {
+                          setDialogError(null);
+                          setDialog({mode: 'create'});
+                        }}>
                         新建白板
                       </button>
                     ) : null}
@@ -2199,28 +2239,27 @@ export default function WhiteboardPage(): React.ReactNode {
                 ) : null}
               </div>
             </div>
+            <HistoryDrawer
+              open={drawerOpen && authed}
+              onClose={() => setDrawerOpen(false)}
+              boardId={
+                current?.boardId ??
+                (boards || []).find((b) => b.path === current?.path)?.board_id ??
+                null
+              }
+              boardTitle={current?.title ?? ''}
+              currentRev={current?.rev ?? 0}
+              isMobile={isMobile}
+              previewRev={preview?.rev ?? null}
+              protection={protection}
+              draftCount={draftCount}
+              refreshKey={historyKey}
+              onPreview={openPreview}
+              getNameRev={getNameRev}
+              onTrashRestored={handleTrashRestored}
+              onChanged={handleHistoryChanged}
+            />
           </div>
-
-          <HistoryDrawer
-            open={drawerOpen && authed}
-            onClose={() => setDrawerOpen(false)}
-            boardId={
-              current?.boardId ??
-              (boards || []).find((b) => b.path === current?.path)?.board_id ??
-              null
-            }
-            boardTitle={current?.title ?? ''}
-            currentRev={current?.rev ?? 0}
-            isMobile={isMobile}
-            previewRev={preview?.rev ?? null}
-            protection={protection}
-            draftCount={draftCount}
-            refreshKey={historyKey}
-            onPreview={openPreview}
-            getNameRev={getNameRev}
-            onTrashRestored={handleTrashRestored}
-            onChanged={handleHistoryChanged}
-          />
           {draftsDialog && draftsDialog.length > 0 ? (
             <LocalDraftDialog
               open
@@ -2240,7 +2279,12 @@ export default function WhiteboardPage(): React.ReactNode {
             mode={shownDialog?.mode === 'rename' ? 'rename' : 'create'}
             initialTitle={shownDialog?.mode === 'rename' ? shownDialog.board.title : ''}
             busy={dialogBusy}
-            onCancel={() => setDialog(null)}
+            error={dialogError ?? undefined}
+            onEdit={() => setDialogError(null)}
+            onCancel={() => {
+              setDialogError(null);
+              setDialog(null);
+            }}
             onSubmit={(title) => {
               if (dialog?.mode === 'rename') void handleRename(title);
               else void handleCreate(title);

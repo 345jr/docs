@@ -25,7 +25,7 @@ import type {
   TrashPage,
 } from '../types/boardHistoryTypes';
 import {API_ORIGIN} from './apiOrigin';
-import {normalizeGroups} from './boardLayout';
+import {applyLayoutToBoards, normalizeGroups} from './boardLayout';
 import {UNAUTHORIZED_EVENT} from './privateAuth';
 
 const API = `${API_ORIGIN}/docs-api/boards`;
@@ -81,7 +81,15 @@ export async function fetchBoards(): Promise<{
   groups: BoardGroup[];
 }> {
   const data = await call('');
-  return {boards: data.boards || [], groups: normalizeGroups(data.groups)};
+  const groups = normalizeGroups(data.groups);
+  const rawLayout = data.layout;
+  if (!rawLayout) return {boards: data.boards || [], groups};
+  const layout: BoardLayout = {
+    groups: normalizeGroups(rawLayout.groups),
+    members: rawLayout.members || [],
+    featured: rawLayout.featured || [],
+  };
+  return {boards: applyLayoutToBoards(data.boards || [], layout), groups};
 }
 
 export function readBoard(path: string, files?: 'ref'): Promise<BoardPayload> {
@@ -462,7 +470,14 @@ export function restoreTrash(args: {
 export async function saveBoardLayout(layout: BoardLayout): Promise<BoardLayout> {
   const data = await call('/layout', {
     method: 'POST',
-    body: {groups: layout.groups, members: layout.members},
+    body: {groups: layout.groups, members: layout.members, featured: layout.featured || []},
   });
-  return {groups: normalizeGroups(data.groups), members: data.members || []};
+  const groups = normalizeGroups(data.groups);
+  const members = data.members || [];
+  const featured = data.featured || [];
+  return {
+    groups,
+    members,
+    featured,
+  };
 }

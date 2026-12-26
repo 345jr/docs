@@ -24,45 +24,64 @@ export function normalizeGroups(groups: BoardGroup[] | null | undefined): BoardG
 }
 
 export function groupOf(board: BoardSummary): string {
-  return board.group || (board.featured ? FEATURED_GROUP_ID : '');
+  return board.group || '';
 }
 
 export function applyLayoutToBoards(
   boards: BoardSummary[],
   layout: BoardLayout,
 ): BoardSummary[] {
-  const rank = new Map<string, number>();
-  const groupOf = new Map<string, string>();
+  const memberGroup = new Map<string, string>();
+  const groupRank = new Map<string, number>();
   layout.members.forEach((m, i) => {
-    rank.set(m.path, i);
-    groupOf.set(m.path, m.group);
+    memberGroup.set(m.path, m.group);
+    groupRank.set(m.path, i);
   });
+  const featuredRank = new Map<string, number>();
+  (layout.featured || []).forEach((p, i) => featuredRank.set(p, i));
   return boards
-    .map((b) => {
-      const group = groupOf.get(b.path) || '';
-      return {...b, group, featured: group === FEATURED_GROUP_ID};
-    })
+    .map((b) => ({
+      ...b,
+      group: memberGroup.get(b.path) || '',
+      featured: featuredRank.has(b.path),
+      featuredRank: featuredRank.get(b.path),
+      groupRank: groupRank.get(b.path),
+    }))
     .sort((a, b) => {
-      const ia = rank.get(a.path);
-      const ib = rank.get(b.path);
-      if (ia !== undefined && ib !== undefined) return ia - ib;
-      if (ia !== undefined) return -1;
-      if (ib !== undefined) return 1;
       if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
       return a.path < b.path ? -1 : 1;
     });
 }
 
 export function buildLayout(groups: BoardGroup[], boards: BoardSummary[]): BoardLayout {
+  const featured: string[] = [];
   const members: BoardMember[] = [];
+  const byFeatured = boards
+    .filter((b) => b.featured)
+    .sort((a, b) => (a.featuredRank ?? Infinity) - (b.featuredRank ?? Infinity));
+  for (const b of byFeatured) featured.push(b.path);
   for (const group of groups) {
-    for (const board of boards) {
-      if (groupOf(board) === group.id) {
-        members.push({path: board.path, group: group.id});
-      }
-    }
+    if (group.id === FEATURED_GROUP_ID) continue;
+    const list = boards
+      .filter((b) => groupOf(b) === group.id)
+      .sort((a, b) => (a.groupRank ?? Infinity) - (b.groupRank ?? Infinity));
+    for (const b of list) members.push({path: b.path, group: group.id});
   }
-  return {groups, members};
+  return {groups, members, featured};
+}
+
+export function buildLayoutFromSections(
+  groups: BoardGroup[],
+  sections: {id: string; boards: BoardSummary[]}[],
+): BoardLayout {
+  const featuredSection = sections.find((s) => s.id === FEATURED_GROUP_ID);
+  const featured = (featuredSection?.boards || []).map((b) => b.path);
+  const members: BoardMember[] = [];
+  for (const section of sections) {
+    if (!section.id || section.id === FEATURED_GROUP_ID) continue;
+    for (const b of section.boards) members.push({path: b.path, group: section.id});
+  }
+  return {groups, members, featured};
 }
 
 export function ungroupedInsertIndex(list: BoardSummary[]): number {
