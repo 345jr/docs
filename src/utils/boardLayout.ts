@@ -40,13 +40,16 @@ export function applyLayoutToBoards(
   const featuredRank = new Map<string, number>();
   (layout.featured || []).forEach((p, i) => featuredRank.set(p, i));
   return boards
-    .map((b) => ({
-      ...b,
-      group: memberGroup.get(b.path) || '',
-      featured: featuredRank.has(b.path),
-      featuredRank: featuredRank.get(b.path),
-      groupRank: groupRank.get(b.path),
-    }))
+    .map((b) => {
+      const featured = featuredRank.has(b.path);
+      return {
+        ...b,
+        group: featured ? '' : memberGroup.get(b.path) || '',
+        featured,
+        featuredRank: featuredRank.get(b.path),
+        groupRank: groupRank.get(b.path),
+      };
+    })
     .sort((a, b) => {
       if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
       return a.path < b.path ? -1 : 1;
@@ -82,6 +85,51 @@ export function buildLayoutFromSections(
     for (const b of section.boards) members.push({path: b.path, group: section.id});
   }
   return {groups, members, featured};
+}
+
+export type BoardSection = {
+  id: string;
+  group: BoardGroup | null;
+  boards: BoardSummary[];
+};
+
+function sortByRank(list: BoardSummary[], key: 'featuredRank' | 'groupRank'): BoardSummary[] {
+  return list
+    .map((board, index) => ({board, index}))
+    .sort((a, b) => {
+      const ra = a.board[key] ?? Infinity;
+      const rb = b.board[key] ?? Infinity;
+      if (ra !== rb) return ra - rb;
+      return a.index - b.index;
+    })
+    .map((item) => item.board);
+}
+
+export function bucketize(boards: BoardSummary[], groups: BoardGroup[]): BoardSection[] {
+  const buckets = new Map<string, BoardSummary[]>();
+  for (const g of groups) buckets.set(g.id, []);
+  const featured: BoardSummary[] = [];
+  const ungrouped: BoardSummary[] = [];
+  for (const b of boards) {
+    if (b.featured) {
+      featured.push(b);
+      continue;
+    }
+    const group = groupOf(b);
+    const bucket = buckets.get(group);
+    if (bucket) bucket.push(b);
+    else if (!group) ungrouped.push(b);
+  }
+  const sections: BoardSection[] = groups.map((g) => {
+    const list = buckets.get(g.id) || [];
+    return {
+      id: g.id,
+      group: g,
+      boards: g.id === FEATURED_GROUP_ID ? sortByRank(featured, 'featuredRank') : sortByRank(list, 'groupRank'),
+    };
+  });
+  sections.push({id: '', group: null, boards: ungrouped});
+  return sections;
 }
 
 export function ungroupedInsertIndex(list: BoardSummary[]): number {

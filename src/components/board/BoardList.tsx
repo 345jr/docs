@@ -26,7 +26,8 @@ import type {
   BoardListProps,
   BoardSummary,
 } from '../../types/boardTypes';
-import {FEATURED_GROUP_ID, buildLayout, buildLayoutFromSections, groupOf} from '../../utils/boardLayout';
+import {FEATURED_GROUP_ID, bucketize, buildLayout, buildLayoutFromSections, groupOf} from '../../utils/boardLayout';
+import type {BoardSection as BoardListSection} from '../../utils/boardLayout';
 import {formatBytes} from '../../utils/boardScene';
 import GroupManagerModal from './GroupManagerModal';
 import {GroupIcon} from './boardGroupIcons';
@@ -153,12 +154,6 @@ function IconArrow() {
 
 const SECTION_PREFIX = 'section:';
 
-type Section = {
-  id: string;
-  group: BoardGroup | null;
-  boards: BoardSummary[];
-};
-
 function rowDndId(sectionId: string, path: string): string {
   return `${sectionId}::${path}`;
 }
@@ -167,42 +162,6 @@ function parseRowDndId(id: string): {sectionId: string; path: string} | null {
   const idx = id.indexOf('::');
   if (idx < 0) return null;
   return {sectionId: id.slice(0, idx), path: id.slice(idx + 2)};
-}
-
-function sortByRank(list: BoardSummary[], key: 'featuredRank' | 'groupRank'): BoardSummary[] {
-  return list
-    .map((board, index) => ({board, index}))
-    .sort((a, b) => {
-      const ra = a.board[key] ?? Infinity;
-      const rb = b.board[key] ?? Infinity;
-      if (ra !== rb) return ra - rb;
-      return a.index - b.index;
-    })
-    .map((item) => item.board);
-}
-
-function bucketize(boards: BoardSummary[], groups: BoardGroup[]): Section[] {
-  const buckets = new Map<string, BoardSummary[]>();
-  for (const g of groups) buckets.set(g.id, []);
-  const featured: BoardSummary[] = [];
-  const ungrouped: BoardSummary[] = [];
-  for (const b of boards) {
-    if (b.featured) featured.push(b);
-    const group = groupOf(b);
-    const bucket = buckets.get(group);
-    if (bucket) bucket.push(b);
-    else if (!group) ungrouped.push(b);
-  }
-  const sections: Section[] = groups.map((g) => {
-    const list = buckets.get(g.id) || [];
-    return {
-      id: g.id,
-      group: g,
-      boards: g.id === FEATURED_GROUP_ID ? sortByRank(featured, 'featuredRank') : sortByRank(list, 'groupRank'),
-    };
-  });
-  sections.push({id: '', group: null, boards: ungrouped});
-  return sections;
 }
 
 type RowHandlers = {
@@ -422,7 +381,7 @@ function DraggableBoardRow(
 }
 
 type SectionProps = {
-  section: Section;
+  section: BoardListSection;
   activePath: string | null;
   groups: BoardGroup[];
   issues: Record<string, string>;
@@ -584,7 +543,7 @@ export default function BoardList({
   }, []);
 
   const commit = useCallback(
-    (nextSections: Section[]) => {
+    (nextSections: BoardListSection[]) => {
       onLayoutChange(buildLayoutFromSections(groups, nextSections));
     },
     [groups, onLayoutChange],
@@ -593,11 +552,15 @@ export default function BoardList({
   const toggleFeatured = useCallback(
     (board: BoardSummary) => {
       const next = allSections.map((s) => {
-        if (s.id !== FEATURED_GROUP_ID) return s;
-        if (board.featured) {
-          return {...s, boards: s.boards.filter((b) => b.path !== board.path)};
+        if (s.id === FEATURED_GROUP_ID) {
+          if (board.featured) {
+            return {...s, boards: s.boards.filter((b) => b.path !== board.path)};
+          }
+          return {...s, boards: [{...board, featured: true, group: ''}, ...s.boards]};
         }
-        return {...s, boards: [{...board, featured: true}, ...s.boards]};
+        return board.featured
+          ? s
+          : {...s, boards: s.boards.filter((b) => b.path !== board.path)};
       });
       commit(next);
     },
@@ -607,10 +570,14 @@ export default function BoardList({
   const moveToGroup = useCallback(
     (board: BoardSummary, groupId: string) => {
       const next = allSections.map((s) => {
-        if (s.id === FEATURED_GROUP_ID) return s;
+        if (s.id === FEATURED_GROUP_ID) {
+          return board.featured
+            ? {...s, boards: s.boards.filter((b) => b.path !== board.path)}
+            : s;
+        }
         const boards = s.boards.filter((b) => b.path !== board.path);
         if (s.id !== groupId) return {...s, boards};
-        return {...s, boards: [{...board, group: groupId}, ...boards]};
+        return {...s, boards: [{...board, featured: false, group: groupId}, ...boards]};
       });
       commit(next);
     },
@@ -674,14 +641,16 @@ export default function BoardList({
 
     if (toId === FEATURED_GROUP_ID) {
       const next = allSections.map((s) => {
-        if (s.id !== FEATURED_GROUP_ID) return s;
+        if (s.id !== FEATURED_GROUP_ID) {
+          return {...s, boards: s.boards.filter((b) => b.path !== activePath)};
+        }
         const rest = s.boards.filter((b) => b.path !== activePath);
         const overIndex = overRow
           ? rest.findIndex((b) => b.path === overRow.path)
           : -1;
         const insertAt = overIndex < 0 ? 0 : overIndex;
         const list = [...rest];
-        list.splice(insertAt, 0, {...moving, featured: true});
+        list.splice(insertAt, 0, {...moving, featured: true, group: ''});
         return {...s, boards: list};
       });
       commit(next);
