@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import clsx from 'clsx';
 import {Select} from '@base-ui/react/select';
+import {MotionConfig, motion} from 'motion/react';
 import toast from 'react-hot-toast';
 import {usePluginData} from '@docusaurus/useGlobalData';
 import {useBaseUrlUtils} from '@docusaurus/useBaseUrl';
@@ -178,13 +179,31 @@ export default function FontPicker({mobile = false}: FontPickerProps = {}): Reac
   return (
     <Select.Root<FontChoice> value={value} onValueChange={handleChange}>
       {mobile ? <li className="menu__list-item">{trigger}</li> : trigger}
-      <Select.Portal>
-        <Select.Positioner
-          className={styles.positioner}
-          align="end"
-          alignItemWithTrigger={false}
-          sideOffset={6}>
-          <Select.Popup className={styles.popup}>
+      <MotionConfig reducedMotion="user">
+        <Select.Portal>
+          <Select.Positioner
+            className={styles.positioner}
+            align="end"
+            alignItemWithTrigger={false}
+            sideOffset={6}>
+            <Select.Popup
+              className={styles.popup}
+              render={({onDrag: _onDrag, onDragStart: _onDragStart, onDragEnd: _onDragEnd, onAnimationStart: _onAnimationStart, onAnimationEnd: _onAnimationEnd, onAnimationIteration: _onAnimationIteration, ...props}, state) => (
+                <motion.div
+                  {...props}
+                  initial={{opacity: 0, scale: 0.96, y: -6}}
+                  animate={
+                    state.open
+                      ? {opacity: 1, scale: 1, y: 0}
+                      : {opacity: 0, scale: 0.96, y: -6}
+                  }
+                  transition={{
+                    opacity: {duration: 0.14, ease: 'easeOut'},
+                    scale: {duration: 0.2, ease: [0.22, 1, 0.36, 1]},
+                    y: {duration: 0.2, ease: [0.22, 1, 0.36, 1]},
+                  }}
+                />
+              )}>
             {FONTS.map((font) => (
               <Select.Item
                 key={font.value}
@@ -210,9 +229,10 @@ export default function FontPicker({mobile = false}: FontPickerProps = {}): Reac
                 </Select.ItemText>
               </Select.Item>
             ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
+            </Select.Popup>
+          </Select.Positioner>
+        </Select.Portal>
+      </MotionConfig>
     </Select.Root>
   );
 }

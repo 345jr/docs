@@ -57,6 +57,7 @@
   min-width: 150px;
   margin: 0;
   padding: 6px;
+  transform-origin: top right;
   list-style: none;
   border: 1px solid var(--ifm-color-emphasis-200);
   border-radius: 10px;

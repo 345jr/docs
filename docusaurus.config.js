@@ -102,7 +102,7 @@ const config = {
     ({
       image: 'img/docusaurus-social-card.jpg',
       colorMode: {
-        respectPrefersColorScheme: true,
+        respectPrefersColorScheme: false,
       },
       docs: {
         sidebar: {
@@ -147,11 +147,6 @@ const config = {
           },
           {
             type: 'custom-fontPicker',
-            position: 'right',
-          },
-          {
-            href: 'https://github.com/345jr/docs',
-            label: 'GitHub',
             position: 'right',
           },
         ],

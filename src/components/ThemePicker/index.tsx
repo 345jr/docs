@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import clsx from 'clsx';
 import {Dialog} from '@base-ui/react/dialog';
+import {MotionConfig, motion} from 'motion/react';
 import {
   DEFAULT_HOME_THEME_ID,
   HOME_THEMES,
@@ -225,9 +226,36 @@ export default function ThemePicker({
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       {mobile ? <li className="menu__list-item">{trigger}</li> : trigger}
-      <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
-        <Dialog.Popup className={styles.popup}>
+      <MotionConfig reducedMotion="user">
+        <Dialog.Portal>
+          <Dialog.Backdrop
+            className={styles.backdrop}
+            render={({onDrag: _onDrag, onDragStart: _onDragStart, onDragEnd: _onDragEnd, onAnimationStart: _onAnimationStart, onAnimationEnd: _onAnimationEnd, onAnimationIteration: _onAnimationIteration, ...props}, state) => (
+              <motion.div
+                {...props}
+                initial={{opacity: 0}}
+                animate={{opacity: state.open ? 1 : 0}}
+                transition={{duration: 0.18, ease: 'easeOut'}}
+              />
+            )}
+          />
+          <Dialog.Popup
+            className={styles.popup}
+            render={({onDrag: _onDrag, onDragStart: _onDragStart, onDragEnd: _onDragEnd, onAnimationStart: _onAnimationStart, onAnimationEnd: _onAnimationEnd, onAnimationIteration: _onAnimationIteration, ...props}, state) => (
+              <motion.div
+                {...props}
+                initial={{opacity: 0, filter: 'blur(6px)'}}
+                animate={
+                  state.open
+                    ? {opacity: 1, filter: 'blur(0px)'}
+                    : {opacity: 0, filter: 'blur(6px)'}
+                }
+                transition={{
+                  opacity: {duration: 0.18, ease: 'easeOut'},
+                  filter: {duration: 0.24, ease: [0.22, 1, 0.36, 1]},
+                }}
+              />
+            )}>
           <Dialog.Title className={styles.title}>主题</Dialog.Title>
           <Dialog.Description className={styles.description}>
             选中后立即生效并保存在本地浏览器，覆盖站点默认外观。
@@ -369,8 +397,9 @@ export default function ThemePicker({
               <Dialog.Close className={styles.doneBtn}>完成</Dialog.Close>
             </div>
           </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </MotionConfig>
     </Dialog.Root>
   );
 }
