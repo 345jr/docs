@@ -12,6 +12,53 @@ import styles from './styles.module.css';
 const SCENE_ERROR_PATTERN =
   /order key|restore|scene|element|excalidraw|invalid|unexpected token/i;
 
+const SEARCH_ZH: Record<string, string> = {
+  'Find on canvas': '在画布中查找',
+  'Find text on canvas...': '在画布中查找文本…',
+  'No matches found...': '未找到匹配内容',
+};
+
+const RESULT_COUNT_PATTERN = /^(\s*\d+\s*\/\s*)?(\d+) results?\s*$/;
+
+function localizeCanvasText(root: HTMLElement): void {
+  const input = root.querySelector<HTMLInputElement>('.layer-ui__search input');
+  if (input) {
+    const placeholder = SEARCH_ZH[input.placeholder];
+    if (placeholder) input.placeholder = placeholder;
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const text = node.nodeValue ?? '';
+    const trimmed = text.trim();
+    const mapped = SEARCH_ZH[trimmed];
+    if (mapped) {
+      node.nodeValue = text.replace(trimmed, mapped);
+    } else if (RESULT_COUNT_PATTERN.test(trimmed)) {
+      node.nodeValue = trimmed.replace(
+        RESULT_COUNT_PATTERN,
+        (_match, prefix: string | undefined, count: string) =>
+          `${prefix ?? ''}${count} 个结果`,
+      );
+    }
+    node = walker.nextNode();
+  }
+}
+
+const searchIcon = (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true">
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m20 20-4.2-4.2" />
+  </svg>
+);
+
 const PAINT_TIMEOUT_MS = 15000;
 
 type BoundaryProps = {
@@ -127,6 +174,7 @@ export default function BoardCanvas({
   const paintedRef = useRef(false);
   const reportedRef = useRef(false);
   const validatedRef = useRef(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
 
   const report = useCallback(
     (message: string) => {
@@ -235,20 +283,50 @@ export default function BoardCanvas({
     };
   }, [fontsPath, stylesheetHref, report]);
 
+  useEffect(() => {
+    if (!ready || !mod) return undefined;
+    const host = hostRef.current;
+    if (!host) return undefined;
+    let frame = 0;
+    const run = () => {
+      frame = 0;
+      localizeCanvasText(host);
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(run);
+    };
+    schedule();
+    const observer = new MutationObserver(schedule);
+    observer.observe(host, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['placeholder'],
+    });
+    return () => {
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [ready, mod]);
+
   if (issue) return null;
 
   if (!ready || !mod) return null;
 
-  const {Excalidraw, serializeAsJSON} = mod;
+  const {Excalidraw, MainMenu, serializeAsJSON} = mod;
+  const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
   return (
     <div
+      ref={hostRef}
       className={readOnly ? `${styles.canvasHost} ${styles.viewOnly}` : styles.canvasHost}
       data-obscured={hidden ? '' : undefined}>
       <CanvasErrorBoundary onError={report}>
         <Excalidraw
           key={path}
           langCode="zh-CN"
+          aiEnabled={false}
           theme={theme}
           viewModeEnabled={readOnly}
           initialData={initialRef.current}
@@ -280,8 +358,29 @@ export default function BoardCanvas({
                   ),
                 ) as Scene,
             });
-          }}
-        />
+          }}>
+          <MainMenu>
+            <MainMenu.DefaultItems.LoadScene />
+            <MainMenu.DefaultItems.SaveToActiveFile />
+            <MainMenu.DefaultItems.Export />
+            <MainMenu.DefaultItems.SaveAsImage />
+            <MainMenu.Item
+              icon={searchIcon}
+              shortcut={isMac ? 'Cmd+F' : 'Ctrl+F'}
+              data-testid="search-menu-button"
+              onSelect={() => {
+                apiRef.current?.updateScene({
+                  appState: {openSidebar: {name: 'default', tab: 'search'}},
+                });
+              }}>
+              在画布中查找
+            </MainMenu.Item>
+            <MainMenu.DefaultItems.Help />
+            <MainMenu.DefaultItems.ClearCanvas />
+            <MainMenu.Separator />
+            <MainMenu.DefaultItems.ChangeCanvasBackground />
+          </MainMenu>
+        </Excalidraw>
       </CanvasErrorBoundary>
     </div>
   );

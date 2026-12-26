@@ -1070,6 +1070,12 @@
   height: 100%;
 }
 
+.canvasHost :global(.default-sidebar-trigger),
+.canvasHost :global(.HintViewer),
+.canvasHost :global(.default-sidebar .sidebar-triggers .sidebar-tab-trigger:nth-child(2)) {
+  display: none !important;
+}
+
 /* 只读查看时隐藏 Excalidraw 底部工具栏（主菜单/保存/导出等对查看无用） */
 .canvasHost.viewOnly :global(.App-bottom-bar) {
   display: none !important;
