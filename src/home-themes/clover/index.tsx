@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import heroBg from '../../../static/img/home/hero-meadow-20261013-111741-0.jpg';
 import slideSow from '../../../static/img/home/slide-sow.jpg';
 import slideGrow from '../../../static/img/home/slide-grow.jpg';
-import slideStyle from '../../../static/img/home/slide-style.jpg';
+import slideStyle from '../../../static/img/home/slide-lucky-notebook.png';
 
 import styles from './styles.module.css';
 
@@ -134,7 +134,7 @@ const SLIDES: Slide[] = [
   },
   {
     img: slideStyle,
-    alt: '水彩画：抱着笔记本的绿色幸运小龙，周围漂浮着马蹄铁、幸运星与彩虹',
+    alt: '水彩画：四叶草放在打开的笔记本上，窗外是明亮的草地与远山',
     title: '风格由你定',
     text: '字体、主题与版式，都按自己的阅读习惯来。',
   },
