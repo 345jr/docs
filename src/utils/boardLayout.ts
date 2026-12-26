@@ -15,6 +15,13 @@ export const DEFAULT_FEATURED_GROUP: BoardGroup = {
   builtin: true,
 };
 
+export const UNGROUPED_GROUP: BoardGroup = {
+  id: '',
+  name: '未分类',
+  icon: 'inbox',
+  color: '#64748b',
+};
+
 export function normalizeGroups(groups: BoardGroup[] | null | undefined): BoardGroup[] {
   const list = (groups || []).filter((g) => g && typeof g.id === 'string' && g.id);
   if (!list.some((g) => g.id === FEATURED_GROUP_ID)) {

@@ -27,7 +27,14 @@ import type {
   BoardListProps,
   BoardSummary,
 } from '../../types/boardTypes';
-import {FEATURED_GROUP_ID, bucketize, buildLayout, buildLayoutFromSections, groupOf} from '../../utils/boardLayout';
+import {
+  FEATURED_GROUP_ID,
+  UNGROUPED_GROUP,
+  bucketize,
+  buildLayout,
+  buildLayoutFromSections,
+  groupOf,
+} from '../../utils/boardLayout';
 import type {BoardSection as BoardListSection} from '../../utils/boardLayout';
 import {readCollapsedGroups, writeCollapsedGroups} from '../../utils/boardGroupCollapse';
 import {formatBytes} from '../../utils/boardScene';
@@ -50,6 +57,7 @@ function formatTime(iso: string): string {
 }
 
 const SECTION_PREFIX = 'section:';
+const UNGROUPED_COLLAPSE_KEY = '__ungrouped__';
 
 function rowDndId(sectionId: string, path: string): string {
   return `${sectionId}::${path}`;
@@ -196,7 +204,7 @@ function RowShell({
                         <span className={styles.menuIcon}>
                           <Inbox size={13} aria-hidden="true" />
                         </span>
-                        <span className={styles.menuLabel}>无分组</span>
+                        <span className={styles.menuLabel}>未分类</span>
                       </ContextMenu.Item>
                     </ContextMenu.Popup>
                   </ContextMenu.Positioner>
@@ -306,6 +314,7 @@ function BoardSection({
 }: SectionProps): React.ReactNode {
   const {setNodeRef, isOver} = useDroppable({id: `${SECTION_PREFIX}${section.id}`});
   const listId = useId();
+  const head = section.group ?? UNGROUPED_GROUP;
   const rows = section.boards.map((board) => {
     const dndId = rowDndId(section.id, board.path);
     const rowProps = {
@@ -334,7 +343,7 @@ function BoardSection({
         ready && styles.sidebarList,
         dragging && styles.sectionDroppable,
       )}
-      aria-label={section.group ? section.group.name : '未分组'}>
+      aria-label={head.name}>
       {rows}
       {section.boards.length === 0 && dragging ? (
         <li className={styles.emptyHint}>
@@ -349,25 +358,23 @@ function BoardSection({
       ref={setNodeRef}
       className={clsx(styles.groupSection, isOver && styles.sectionOver)}>
       {showDivider ? <div className={styles.groupDivider} role="separator" /> : null}
-      {section.group ? (
-        <button
-          type="button"
-          className={styles.groupHead}
-          style={{'--group-color': section.group.color} as React.CSSProperties}
-          aria-expanded={!collapsed}
-          aria-controls={listId}
-          title={collapsed ? '展开分组' : '折叠分组'}
-          onClick={() => onToggleCollapse(section.id)}>
-          <GroupIcon icon={section.group.icon} />
-          <span className={styles.groupName}>{section.group.name}</span>
-          <span className={styles.groupCount}>{section.boards.length}</span>
-          <ChevronRight
-            className={clsx(styles.groupChevron, !collapsed && styles.groupChevronOpen)}
-            size={13}
-            aria-hidden="true"
-          />
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={styles.groupHead}
+        style={{'--group-color': head.color} as React.CSSProperties}
+        aria-expanded={!collapsed}
+        aria-controls={listId}
+        title={collapsed ? '展开分组' : '折叠分组'}
+        onClick={() => onToggleCollapse(section.id)}>
+        <GroupIcon icon={head.icon} />
+        <span className={styles.groupName}>{head.name}</span>
+        <span className={styles.groupCount}>{section.boards.length}</span>
+        <ChevronRight
+          className={clsx(styles.groupChevron, !collapsed && styles.groupChevronOpen)}
+          size={13}
+          aria-hidden="true"
+        />
+      </button>
       {section.id ? (
         <SortableContext
           items={section.boards.map((b) => rowDndId(section.id, b.path))}
@@ -418,9 +425,10 @@ export default function BoardList({
 
   const toggleGroup = useCallback(
     (id: string) => {
+      const key = id || UNGROUPED_COLLAPSE_KEY;
       const next = new Set(collapsedGroups);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       setCollapsedGroups(next);
       writeCollapsedGroups(next);
     },
@@ -429,9 +437,10 @@ export default function BoardList({
 
   const expandGroup = useCallback(
     (id: string) => {
-      if (!collapsedGroups.has(id)) return;
+      const key = id || UNGROUPED_COLLAPSE_KEY;
+      if (!collapsedGroups.has(key)) return;
       const next = new Set(collapsedGroups);
-      next.delete(id);
+      next.delete(key);
       setCollapsedGroups(next);
       writeCollapsedGroups(next);
     },
@@ -714,8 +723,7 @@ export default function BoardList({
             {visibleSections.map((section, index) => {
               const sectionCollapsed =
                 !searching &&
-                section.group !== null &&
-                collapsedGroups.has(section.id);
+                collapsedGroups.has(section.id || UNGROUPED_COLLAPSE_KEY);
               return (
                 <BoardSection
                   key={section.id || '__ungrouped__'}

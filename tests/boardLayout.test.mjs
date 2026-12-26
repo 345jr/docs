@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   FEATURED_GROUP_ID,
+  UNGROUPED_GROUP,
   applyLayoutToBoards,
   bucketize,
   buildLayoutFromSections,
@@ -85,4 +86,10 @@ test('buildLayoutFromSections：精选白板只写进 featured，不再写进 me
   const layout = buildLayoutFromSections(GROUPS, bucketize(boards, GROUPS));
   assert.deepEqual(layout.featured, ['甲.excalidraw']);
   assert.deepEqual(layout.members, [{path: '乙.excalidraw', group: 'g_work'}]);
+});
+
+test('未分类：有默认名称、图标和颜色', () => {
+  assert.equal(UNGROUPED_GROUP.name, '未分类');
+  assert.equal(UNGROUPED_GROUP.icon, 'inbox');
+  assert.equal(UNGROUPED_GROUP.color, '#64748b');
 });

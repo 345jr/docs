@@ -179,7 +179,7 @@ export default function GroupManagerModal({
     const count = counts[selected.id] ?? 0;
     const message =
       count > 0
-        ? `删除分组「${selected.name}」？组内的 ${count} 块白板会回到未分组。`
+        ? `删除分组「${selected.name}」？组内的 ${count} 块白板会回到未分类。`
         : `删除分组「${selected.name}」？`;
     if (!window.confirm(message)) return;
     const index = draft.findIndex((g) => g.id === selected.id);
@@ -371,7 +371,7 @@ export default function GroupManagerModal({
                           <div className={styles.groupDangerTitle}>删除分组</div>
                           <p className={styles.groupDangerText}>
                             {selectedCount > 0
-                              ? `删除后，组内的 ${selectedCount} 块白板会回到未分组。`
+                              ? `删除后，组内的 ${selectedCount} 块白板会回到未分类。`
                               : '删除后不可恢复。'}
                           </p>
                         </div>
