@@ -335,22 +335,25 @@ function BoardSection({
   });
 
   const list = (
-    <ul
+    <div
       id={listId}
-      hidden={collapsed}
-      className={clsx(
-        'menu__list',
-        ready && styles.sidebarList,
-        dragging && styles.sectionDroppable,
-      )}
-      aria-label={head.name}>
-      {rows}
-      {section.boards.length === 0 && dragging ? (
-        <li className={styles.emptyHint}>
-          {section.group ? '拖到这里' : '拖到这里移出分组'}
-        </li>
-      ) : null}
-    </ul>
+      className={clsx(styles.groupList, collapsed && styles.groupListCollapsed)}
+      aria-hidden={collapsed}>
+      <ul
+        className={clsx(
+          'menu__list',
+          ready && styles.sidebarList,
+          dragging && styles.sectionDroppable,
+        )}
+        aria-label={head.name}>
+        {rows}
+        {section.boards.length === 0 && dragging ? (
+          <li className={styles.emptyHint}>
+            {section.group ? '拖到这里' : '拖到这里移出分组'}
+          </li>
+        ) : null}
+      </ul>
+    </div>
   );
 
   return (
