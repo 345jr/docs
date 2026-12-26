@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useId, useMemo, useState} from 'react';
 import clsx from 'clsx';
 import {ChevronRight, ChevronsLeft, Inbox, Info, Maximize, Pencil, Plus, TextAlignStart, Trash2} from 'lucide-react';
+import {MotionConfig, motion} from 'motion/react';
 import {ContextMenu} from '@base-ui/react/context-menu';
 import {
   DndContext,
@@ -335,25 +336,39 @@ function BoardSection({
   });
 
   const list = (
-    <div
-      id={listId}
-      className={clsx(styles.groupList, collapsed && styles.groupListCollapsed)}
-      aria-hidden={collapsed}>
-      <ul
-        className={clsx(
-          'menu__list',
-          ready && styles.sidebarList,
-          dragging && styles.sectionDroppable,
-        )}
-        aria-label={head.name}>
-        {rows}
-        {section.boards.length === 0 && dragging ? (
-          <li className={styles.emptyHint}>
-            {section.group ? '拖到这里' : '拖到这里移出分组'}
-          </li>
-        ) : null}
-      </ul>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        id={listId}
+        className={styles.groupList}
+        initial={false}
+        animate={{
+          height: collapsed ? 0 : 'auto',
+          opacity: collapsed ? 0 : 1,
+          y: collapsed ? -6 : 0,
+        }}
+        transition={{
+          height: {duration: 0.28, ease: [0.22, 1, 0.36, 1]},
+          opacity: {duration: 0.18, ease: 'easeOut'},
+          y: {duration: 0.28, ease: [0.22, 1, 0.36, 1]},
+        }}
+        aria-hidden={collapsed}
+        inert={collapsed || undefined}>
+        <ul
+          className={clsx(
+            'menu__list',
+            ready && styles.sidebarList,
+            dragging && styles.sectionDroppable,
+          )}
+          aria-label={head.name}>
+          {rows}
+          {section.boards.length === 0 && dragging ? (
+            <li className={styles.emptyHint}>
+              {section.group ? '拖到这里' : '拖到这里移出分组'}
+            </li>
+          ) : null}
+        </ul>
+      </motion.div>
+    </MotionConfig>
   );
 
   return (
