@@ -17,7 +17,7 @@ export const HOME_THEMES: HomeThemeDef[] = [
   {
     id: DEFAULT_HOME_THEME_ID,
     name: '幸运四叶草',
-    description: '清晨草地、漂浮四叶草与幸运小龙',
+    description: '草地与四叶草',
     preview: ['#3fae5a', '#e0a92e'],
     Component: CloverHome,
   },

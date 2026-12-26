@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import clsx from 'clsx';
 import {Dialog} from '@base-ui/react/dialog';
 import {MotionConfig, motion} from 'motion/react';
@@ -163,25 +163,13 @@ export default function ThemePicker({
 }: ThemePickerProps = {}): React.ReactNode {
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<ThemeChoice | null>(null);
-  const [customHex, setCustomHex] = useState('#4263eb');
   const [homeThemeId, setHomeThemeId] = useState(DEFAULT_HOME_THEME_ID);
-  const [systemDark, setSystemDark] = useState(false);
 
   useEffect(() => {
     const stored = readStored();
     setChoice(stored);
     injectTheme(stored);
     setHomeThemeId(readStoredHomeThemeId() ?? DEFAULT_HOME_THEME_ID);
-    const query = window.matchMedia('(prefers-color-scheme: dark)');
-    const sync = () => setSystemDark(document.documentElement.dataset.theme === 'dark');
-    sync();
-    query.addEventListener('change', sync);
-    const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
-    return () => {
-      query.removeEventListener('change', sync);
-      observer.disconnect();
-    };
   }, []);
 
   const applyHomeTheme = (id: string) => {
@@ -197,15 +185,6 @@ export default function ThemePicker({
     } else {
       localStorage.removeItem(STORAGE_KEY);
     }
-  };
-
-  const activeDark = useMemo(
-    () => choice?.dark ?? (choice ? darkBaseOf(choice.light) : null),
-    [choice],
-  );
-
-  const handleCustom = () => {
-    apply({name: '自定义', light: customHex});
   };
 
   const trigger = (
@@ -258,10 +237,10 @@ export default function ThemePicker({
             )}>
           <Dialog.Title className={styles.title}>主题</Dialog.Title>
           <Dialog.Description className={styles.description}>
-            选中后立即生效并保存在本地浏览器，覆盖站点默认外观。
+            选择预设，立即生效。
           </Dialog.Description>
 
-          <h3 className={styles.sectionTitle}>首页风格</h3>
+          <h3 className={styles.sectionTitle}>主题预设</h3>
           <div className={styles.themeList}>
             {HOME_THEMES.map((theme) => {
               const selected = theme.id === homeThemeId;
@@ -301,7 +280,10 @@ export default function ThemePicker({
           </div>
 
           <h3 className={styles.sectionTitle}>主题色</h3>
-          <div className={styles.grid}>
+          <div className={styles.colorHint}>
+            主题预设已接管主题色
+          </div>
+          <div className={clsx(styles.grid, homeThemeId && styles.gridDisabled)} aria-disabled={Boolean(homeThemeId)}>
             {PRESETS.map((preset) => {
               const selected = choice?.light.toLowerCase() === preset.light.toLowerCase();
               return (
@@ -309,6 +291,8 @@ export default function ThemePicker({
                   key={preset.light}
                   type="button"
                   className={`${styles.item} ${selected ? styles.itemActive : ''}`}
+                  disabled={Boolean(homeThemeId)}
+                  aria-label={preset.name}
                   onClick={() => apply(preset)}>
                   <span
                     className={styles.swatch}
@@ -332,60 +316,7 @@ export default function ThemePicker({
             })}
           </div>
 
-          <div className={styles.customRow}>
-            <label className={styles.customLabel} htmlFor="theme-custom-color">
-              自定义
-            </label>
-            <input
-              id="theme-custom-color"
-              type="color"
-              className={styles.colorWell}
-              value={customHex}
-              onChange={(e) => setCustomHex(e.target.value)}
-            />
-            <input
-              type="text"
-              className={styles.hexInput}
-              value={customHex}
-              onChange={(e) => {
-                const v = e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}`;
-                if (/^#[0-9a-fA-F]{0,6}$/.test(v)) {
-                  setCustomHex(v.toLowerCase());
-                }
-              }}
-              onBlur={() => {
-                if (!/^#[0-9a-f]{6}$/i.test(customHex)) {
-                  setCustomHex('#4263eb');
-                }
-              }}
-              maxLength={7}
-              spellCheck={false}
-              aria-label="自定义主题色十六进制值"
-            />
-            <button
-              type="button"
-              className={styles.applyBtn}
-              disabled={!/^#[0-9a-f]{6}$/i.test(customHex)}
-              onClick={handleCustom}>
-              应用
-            </button>
-          </div>
-
           <div className={styles.footer}>
-            <span className={styles.current}>
-              主题色：
-              {choice ? (
-                <>
-                  {choice.name}
-                  <span
-                    className={styles.currentSwatch}
-                    style={{background: systemDark ? activeDark ?? choice.light : choice.light}}
-                  />
-                </>
-              ) : (
-                '站点默认'
-              )}
-            </span>
             <div className={styles.footerActions}>
               <button
                 type="button"
