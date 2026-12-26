@@ -118,6 +118,14 @@ function IconInfo() {
   );
 }
 
+function IconSummary() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M4 3.2h8M4 6.4h8M4 9.6h5.5M4 12.8h3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function IconTrash() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -179,6 +187,7 @@ function sectionIdOf(sections: Section[], path: string): string | null {
 type RowHandlers = {
   onSelect: (board: BoardSummary) => void;
   onInfo: (board: BoardSummary) => void;
+  onSummary: (board: BoardSummary) => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
   onMove: (board: BoardSummary, groupId: string) => void;
@@ -325,6 +334,14 @@ function RowShell({
                   <IconInfo />
                 </span>
                 <span className={styles.menuLabel}>属性</span>
+              </ContextMenu.Item>
+              <ContextMenu.Item
+                className={styles.menuItem}
+                onClick={() => handlers.onSummary(board)}>
+                <span className={styles.menuIcon}>
+                  <IconSummary />
+                </span>
+                <span className={styles.menuLabel}>内容摘要</span>
               </ContextMenu.Item>
               <ContextMenu.Item
                 className={styles.menuItem}
@@ -478,6 +495,7 @@ export default function BoardList({
   onCreate,
   onFit,
   onInfo,
+  onSummary,
   onRename,
   onDelete,
   onLayoutChange,
@@ -566,11 +584,12 @@ export default function BoardList({
     () => ({
       onSelect: (board) => onSelect(board.path),
       onInfo,
+      onSummary,
       onRename,
       onDelete,
       onMove: moveBoard,
     }),
-    [onSelect, onInfo, onRename, onDelete, moveBoard],
+    [onSelect, onInfo, onSummary, onRename, onDelete, moveBoard],
   );
 
   const handleDragStart = ({active}: DragStartEvent) => {

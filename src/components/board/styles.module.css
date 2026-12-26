@@ -1230,6 +1230,51 @@
   width: min(460px, calc(100vw - 2rem));
 }
 
+.knowledgeModal {
+  width: min(900px, calc(100vw - 2rem));
+}
+
+.knowledgeSubtitle {
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.knowledgeMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.1rem 1.25rem 0.7rem;
+  font-size: 0.82rem;
+}
+
+.knowledgeMeta span {
+  color: var(--ifm-color-emphasis-600);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.knowledgeBody {
+  min-height: 180px;
+  max-height: min(66vh, 680px);
+  padding: 0 1.25rem 0.9rem;
+  overflow: auto;
+}
+
+.knowledgeContent {
+  min-height: 180px;
+  margin: 0;
+  padding: 1rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ifm-font-color-base);
+  background: var(--ifm-background-color);
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 8px;
+  font: 0.78rem/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .infoName {
   font-size: 0.98rem;
   font-weight: 600;

@@ -95,6 +95,25 @@ export function fetchBoardInfo(path: string): Promise<BoardInfo> {
   return call(`/info?${q.toString()}`);
 }
 
+export async function fetchBoardKnowledge(path: string): Promise<string> {
+  const q = new URLSearchParams({path});
+  const res = await fetch(`${API}/describe?${q.toString()}`, {
+    credentials: 'include',
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    rejectUnauthorized(res.status);
+    let message = `HTTP ${res.status}`;
+    try {
+      const data = JSON.parse(text) as {error?: string};
+      if (data.error) message = data.error;
+    } catch {
+    }
+    throw new BoardApiError(message, res.status);
+  }
+  return text;
+}
+
 function rejectUnauthorized(status: number): void {
   if (status !== 401) return;
   window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));

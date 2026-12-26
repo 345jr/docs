@@ -103,6 +103,7 @@ export type BoardListProps = {
   onCreate: () => void;
   onFit: () => void;
   onInfo: (board: BoardSummary) => void;
+  onSummary: (board: BoardSummary) => void;
   onRename: (board: BoardSummary) => void;
   onDelete: (board: BoardSummary) => void;
   onLayoutChange: (layout: BoardLayout) => void;
