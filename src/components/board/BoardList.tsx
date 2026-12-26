@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useId, useMemo, useState} from 'react';
 import clsx from 'clsx';
+import {ChevronRight, ChevronsLeft, Inbox, Info, Maximize, Pencil, Plus, TextAlignStart, Trash2} from 'lucide-react';
 import {ContextMenu} from '@base-ui/react/context-menu';
 import {
   DndContext,
@@ -46,111 +47,6 @@ function formatTime(iso: string): string {
   return sameDay
     ? `${pad(d.getHours())}:${pad(d.getMinutes())}`
     : `${d.getMonth() + 1}月${d.getDate()}日`;
-}
-
-function IconPlus() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconFit() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconChevron() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M6 4l4 4-4 4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconInbox() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 9.5h3l1 2h3l1-2h3M2.5 9.5l1.6-6h7.8l1.6 6v3.5h-11z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconPencil() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M11.2 2.3l2.5 2.5-8 8H3.2v-2.5z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-      <path d="M9.8 3.7l2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconInfo() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.8" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M8 7.2v3.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="8" cy="5.1" r="0.85" fill="currentColor" />
-    </svg>
-  );
-}
-
-function IconSummary() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M4 3.2h8M4 6.4h8M4 9.6h5.5M4 12.8h3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconTrash() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2.8 4.2h10.4M6.2 4.2V2.9h3.6v1.3M4.2 4.2l.6 8.6h6.4l.6-8.6M6.6 6.8v3.6M9.4 6.8v3.6"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconArrow() {
-  return (
-    <svg width="20" height="20" aria-hidden="true">
-      <g fill="#7a7a7a">
-        <path d="M9.992 10.023c0 .2-.062.399-.172.547l-4.996 7.492a.982.982 0 01-.828.454H1c-.55 0-1-.453-1-1 0-.2.059-.403.168-.551l4.629-6.942L.168 3.078A.939.939 0 010 2.528c0-.548.45-.997 1-.997h2.996c.352 0 .649.18.828.45L9.82 9.472c.11.148.172.347.172.55zm0 0" />
-        <path d="M19.98 10.023c0 .2-.058.399-.168.547l-4.996 7.492a.987.987 0 01-.828.454h-3c-.547 0-.996-.453-.996-1 0-.2.059-.403.168-.551l4.625-6.942-4.625-6.945a.939.939 0 01-.168-.55 1 1 0 01.996-.997h3c.348 0 .649.18.828.45l4.996 7.492c.11.148.168.347.168.55zm0 0" />
-      </g>
-    </svg>
-  );
 }
 
 const SECTION_PREFIX = 'section:';
@@ -267,7 +163,7 @@ function RowShell({
                     <GroupIcon icon="folder" />
                   </span>
                   <span className={styles.menuLabel}>移动到分组</span>
-                  <IconChevron />
+                  <ChevronRight size={12} aria-hidden="true" />
                 </ContextMenu.SubmenuTrigger>
                 <ContextMenu.Portal>
                   <ContextMenu.Positioner
@@ -298,7 +194,7 @@ function RowShell({
                         disabled={!groupId}
                         onClick={() => handlers.onMoveGroup(board, '')}>
                         <span className={styles.menuIcon}>
-                          <IconInbox />
+                          <Inbox size={13} aria-hidden="true" />
                         </span>
                         <span className={styles.menuLabel}>无分组</span>
                       </ContextMenu.Item>
@@ -313,7 +209,7 @@ function RowShell({
                 className={styles.menuItem}
                 onClick={() => handlers.onInfo(board)}>
                 <span className={styles.menuIcon}>
-                  <IconInfo />
+                  <Info size={16} aria-hidden="true" />
                 </span>
                 <span className={styles.menuLabel}>属性</span>
               </ContextMenu.Item>
@@ -321,7 +217,7 @@ function RowShell({
                 className={styles.menuItem}
                 onClick={() => handlers.onSummary(board)}>
                 <span className={styles.menuIcon}>
-                  <IconSummary />
+                  <TextAlignStart size={16} aria-hidden="true" />
                 </span>
                 <span className={styles.menuLabel}>内容摘要</span>
               </ContextMenu.Item>
@@ -329,7 +225,7 @@ function RowShell({
                 className={styles.menuItem}
                 onClick={() => handlers.onRename(board)}>
                 <span className={styles.menuIcon}>
-                  <IconPencil />
+                  <Pencil size={16} aria-hidden="true" />
                 </span>
                 <span className={styles.menuLabel}>重命名</span>
               </ContextMenu.Item>
@@ -337,7 +233,7 @@ function RowShell({
                 className={clsx(styles.menuItem, styles.menuItemDanger)}
                 onClick={() => handlers.onDelete(board)}>
                 <span className={styles.menuIcon}>
-                  <IconTrash />
+                  <Trash2 size={16} aria-hidden="true" />
                 </span>
                 <span className={styles.menuLabel}>移入回收站</span>
               </ContextMenu.Item>
@@ -465,19 +361,11 @@ function BoardSection({
           <GroupIcon icon={section.group.icon} />
           <span className={styles.groupName}>{section.group.name}</span>
           <span className={styles.groupCount}>{section.boards.length}</span>
-          <svg
+          <ChevronRight
             className={clsx(styles.groupChevron, !collapsed && styles.groupChevronOpen)}
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+            size={13}
+            aria-hidden="true"
+          />
         </button>
       ) : null}
       {section.id ? (
@@ -774,7 +662,7 @@ export default function BoardList({
             disabled={!activePath}
             title="适应画布（缩放到全部内容）"
             aria-label="适应画布">
-            <IconFit />
+            <Maximize size={16} aria-hidden="true" />
           </button>
           {!readOnly ? (
             <button
@@ -783,7 +671,7 @@ export default function BoardList({
               onClick={onCreate}
               title="新建白板"
               aria-label="新建白板">
-              <IconPlus />
+              <Plus size={16} aria-hidden="true" />
             </button>
           ) : null}
         </div>
@@ -883,7 +771,7 @@ export default function BoardList({
           onClick={onToggleCollapse}
           title={collapsed ? '展开侧边栏' : '收起侧边栏'}
           aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}>
-          <IconArrow />
+          <ChevronsLeft size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -894,7 +782,7 @@ export default function BoardList({
           onClick={onToggleCollapse}
           title="展开侧边栏"
           aria-label="展开侧边栏">
-          <IconArrow />
+          <ChevronsLeft size={18} aria-hidden="true" />
         </button>
       )}
 

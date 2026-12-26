@@ -612,6 +612,8 @@
   inset: 0;
   z-index: 1000;
   background: rgb(0 0 0 / 45%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   transition: opacity 0.15s ease;
 }
 
@@ -830,59 +832,109 @@
   background: color-mix(in srgb, var(--ifm-color-emphasis-100) 45%, transparent);
 }
 
-.modalWide {
-  width: min(520px, calc(100vw - 2rem));
-  max-height: min(80vh, 640px);
+.groupManagerModal {
+  width: min(920px, calc(100vw - 2rem));
+  height: min(700px, calc(100vh - 2rem));
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 24%), 0 4px 16px rgb(0 0 0 / 8%);
 }
 
-.modalWide .modalBody {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.groupManagerHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-shrink: 0;
+  padding: 1.1rem 1.4rem 0.95rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-200);
 }
 
-.modalHint {
-  margin: 0 0 0.7rem;
+.groupManagerTitle {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.groupManagerSubtitle {
+  margin: 0.25rem 0 0;
   font-size: 0.78rem;
   line-height: 1.5;
   color: var(--ifm-color-emphasis-600);
 }
 
-.groupList {
+.groupManagerBody {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.groupManagerSidebar {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  min-height: 0;
+  padding: 0.85rem 0.75rem 0.9rem;
+  background: color-mix(in srgb, var(--ifm-color-emphasis-100) 55%, var(--ifm-background-surface-color));
+  border-right: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.groupManagerSidebarHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.45rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupManagerList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
-.groupRow {
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: 10px;
-  background: var(--ifm-background-color);
-}
-
-.groupRowDragging {
-  z-index: 1;
-  opacity: 0.6;
-  box-shadow: var(--ifm-global-shadow-md);
-}
-
-.groupRowMain {
+.groupListItem {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.5rem;
+  gap: 1px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
-.dragHandle {
+.groupListItem:hover {
+  background: color-mix(in srgb, var(--ifm-color-emphasis-100) 85%, transparent);
+}
+
+.groupListItemOn,
+.groupListItemOn:hover {
+  background: color-mix(in srgb, var(--ifm-color-primary) 11%, transparent);
+  border-color: color-mix(in srgb, var(--ifm-color-primary) 28%, transparent);
+}
+
+.groupListItemDragging {
+  z-index: 2;
+  opacity: 0.75;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 16%);
+}
+
+.groupListHandle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
   flex-shrink: 0;
+  width: 22px;
+  height: 32px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -892,158 +944,394 @@
   touch-action: none;
 }
 
-.dragHandle:hover {
-  background: var(--ifm-color-emphasis-100);
-  color: var(--ifm-font-color-base);
+.groupListHandle:hover {
+  color: var(--ifm-color-emphasis-800);
+  background: color-mix(in srgb, var(--ifm-color-emphasis-200) 60%, transparent);
 }
 
-.dragHandle:active {
+.groupListHandle:active {
   cursor: grabbing;
 }
 
-.groupRowIcon {
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.groupRowName {
+.groupListSelect {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   flex: 1;
   min-width: 0;
-  font-size: 0.88rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.05rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupListSelect:focus-visible,
+.groupListHandle:focus-visible,
+.groupManagerAdd:focus-visible,
+.groupIconChoice:focus-visible,
+.groupColorChoice:focus-visible,
+.groupDeleteBtn:focus-visible,
+.groupManagerAction:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.groupListIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+}
+
+.groupListName {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.groupRowCount {
+.groupListItemOn .groupListName {
+  font-weight: 600;
+}
+
+.groupListCount {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  min-width: 1.3em;
+  text-align: right;
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
   color: var(--ifm-color-emphasis-600);
 }
 
 .groupBadge {
   flex-shrink: 0;
-  padding: 0.1rem 0.45rem;
+  padding: 0.08rem 0.38rem;
   border-radius: 999px;
-  font-size: 0.7rem;
-  background: var(--ifm-color-emphasis-100);
+  background: var(--ifm-color-emphasis-200);
   color: var(--ifm-color-emphasis-700);
+  font-size: 0.64rem;
+  line-height: 1.5;
 }
 
-.groupRowActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.iconBtnDanger:hover:not(:disabled) {
-  color: var(--ifm-color-danger);
-}
-
-.groupForm {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.6rem 0.7rem 0.7rem;
-  border-top: 1px solid var(--ifm-color-emphasis-200);
-}
-
-.groupFormStandalone {
-  margin-top: 0.5rem;
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: 10px;
-}
-
-.groupFormStandalone .groupForm {
-  border-top: none;
-}
-
-.pickerRow {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.pickerLabel {
-  flex-shrink: 0;
-  width: 2.2rem;
-  font-size: 0.78rem;
-  color: var(--ifm-color-emphasis-700);
-}
-
-.iconGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.iconChoice {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.iconChoice:hover {
-  background: var(--ifm-color-emphasis-100);
-}
-
-.iconChoiceOn {
-  border-color: currentColor;
-  background: var(--ifm-color-emphasis-100);
-}
-
-.colorRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.colorChoice {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.colorChoiceOn {
-  border-color: var(--ifm-font-color-base);
-}
-
-.groupFormActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.addGroupBtn {
+.groupManagerAdd {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
+  flex-shrink: 0;
   width: 100%;
-  margin-top: 0.5rem;
-  padding: 0.45rem 0.7rem;
-  font: inherit;
-  font-size: 0.84rem;
-  color: var(--ifm-font-color-base);
-  background: transparent;
+  margin-top: 0.65rem;
+  padding: 0.5rem 0.6rem;
   border: 1px dashed var(--ifm-color-emphasis-300);
   border-radius: 10px;
+  background: transparent;
+  color: var(--ifm-color-emphasis-800);
+  font: inherit;
+  font-size: 0.82rem;
   cursor: pointer;
 }
 
-.addGroupBtn:hover {
+.groupManagerAdd:hover {
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--ifm-color-primary) 7%, transparent);
+}
+
+.groupManagerDetail {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.2rem 1.4rem 1.3rem;
+}
+
+.groupDetailPreview {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding-bottom: 1.05rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.groupDetailIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.groupDetailHeading {
+  min-width: 0;
+}
+
+.groupDetailName {
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.groupDetailMeta {
+  margin-top: 0.12rem;
+  font-size: 0.76rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupDetailNote {
+  margin-top: 1.1rem;
+}
+
+.groupDetailNoteTitle {
+  margin: 0 0 0.35rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.groupDetailNoteText {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.7;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.groupField {
+  margin-top: 1.05rem;
+}
+
+.groupFieldLabel {
+  display: block;
+  margin-bottom: 0.42rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupFieldInput {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 10px;
+  background: var(--ifm-background-color);
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  font-size: 0.88rem;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.groupFieldInput:focus {
+  outline: none;
+  border-color: var(--ifm-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ifm-color-primary) 18%, transparent);
+}
+
+.groupFieldInputInvalid {
+  border-color: var(--ifm-color-danger);
+}
+
+.groupFieldError {
+  margin: 0.35rem 0 0;
+  font-size: 0.74rem;
+  color: var(--ifm-color-danger);
+}
+
+.groupIconPicker {
+  display: grid;
+  grid-template-columns: repeat(7, 40px);
+  gap: 7px;
+}
+
+.groupIconChoice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.groupIconChoice:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.groupIconChoiceOn {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.groupColorPicker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.groupColorChoice {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.42rem 0.5rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
+  background: var(--ifm-background-color);
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.groupColorChoice:hover {
+  border-color: var(--ifm-color-emphasis-400);
   background: var(--ifm-color-emphasis-100);
+}
+
+.groupColorChoiceOn,
+.groupColorChoiceOn:hover {
+  border-color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--ifm-color-primary) 8%, transparent);
+}
+
+.groupColorSwatch {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+.groupColorName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupColorCheck {
+  flex-shrink: 0;
+  color: var(--ifm-color-primary);
+}
+
+.groupDangerZone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.groupDangerTitle {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.groupDangerText {
+  margin: 0.18rem 0 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupDeleteBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.42rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ifm-color-danger);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.groupDeleteBtn:hover {
+  border-color: color-mix(in srgb, var(--ifm-color-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--ifm-color-danger) 9%, transparent);
+}
+
+.groupDetailEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 0.84rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupManagerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-shrink: 0;
+  padding: 0.8rem 1.4rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.groupManagerFooterHint {
+  font-size: 0.74rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.groupManagerFooterHintError {
+  color: var(--ifm-color-danger);
+}
+
+.groupManagerFooterActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.groupManagerAction {
+  min-width: 72px;
+  padding: 0.48rem 1rem;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .groupManagerBody {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
+  .groupIconPicker {
+    grid-template-columns: repeat(auto-fill, 36px);
+    gap: 6px;
+  }
+
+  .groupIconChoice {
+    width: 36px;
+    height: 36px;
+  }
+
+  .groupColorPicker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* 白板列表挂在导航栏侧边栏的二级菜单里：让返回按钮固定在上方、列表内部滚动 */

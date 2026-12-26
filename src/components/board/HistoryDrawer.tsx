@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import clsx from 'clsx';
+import {Clock} from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   fetchDeletedEvents,
@@ -343,10 +344,7 @@ export default function HistoryDrawer({
       <div className={styles.head}>
         <div className={styles.headTitle}>
           <span className={styles.clock} aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
+            <Clock size={16} aria-hidden="true" />
           </span>
           版本历史
           {boardTitle ? <span className={styles.headBoard}>{boardTitle}</span> : null}

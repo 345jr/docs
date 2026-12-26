@@ -15,6 +15,7 @@ import Layout from '@theme/Layout';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import {Dialog} from '@base-ui/react/dialog';
 import toast, {Toaster} from 'react-hot-toast';
+import {Clock, Trash2} from 'lucide-react';
 import LoginForm from '../components/LoginForm';
 import BoardList from '../components/board/BoardList';
 import BoardInfoModal from '../components/board/BoardInfoModal';
@@ -294,18 +295,7 @@ function DeleteBoardDialog({
           aria-label="移入回收站">
           <div className={boardStyles.confirmHeader}>
             <span className={boardStyles.confirmIcon} aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round">
-                <path d="M4 7h16" />
-                <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                <path d="M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12" />
-                <path d="M10 11v5M14 11v5" />
-              </svg>
+              <Trash2 size={22} aria-hidden="true" />
             </span>
             <div className={boardStyles.confirmHeading}>
               <Dialog.Title className={boardStyles.confirmTitle} render={<h3 />}>
@@ -2107,10 +2097,7 @@ export default function WhiteboardPage(): React.ReactNode {
                     disabled={!current}
                     onClick={openHistory}
                     title="版本历史">
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v5l3 2" />
-                    </svg>
+                    <Clock size={13} aria-hidden="true" />
                     <span>版本历史</span>
                   </button>
                 }
@@ -2160,10 +2147,7 @@ export default function WhiteboardPage(): React.ReactNode {
                     className={styles.historyFab}
                     onClick={openHistory}
                     title="版本历史">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v5l3 2" />
-                    </svg>
+                    <Clock size={14} aria-hidden="true" />
                     <span>版本历史</span>
                   </button>
                 ) : null}

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useId, useRef, useState} from 'react';
 import clsx from 'clsx';
 import {Dialog} from '@base-ui/react/dialog';
 import {
@@ -22,6 +22,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
+import {Check, GripVertical, Plus, Trash2, X} from 'lucide-react';
 import type {BoardGroup} from '../../types/boardTypes';
 import {newGroupId} from '../../utils/boardLayout';
 import {
@@ -41,172 +42,26 @@ type Props = {
   onSave: (groups: BoardGroup[]) => void;
 };
 
-function IconPlus() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
+function initialSelectedId(groups: BoardGroup[]): string | null {
+  return (groups.find((g) => !g.builtin) ?? groups[0])?.id ?? null;
 }
 
-function IconGrip() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="6" cy="4" r="1.2" />
-      <circle cx="10" cy="4" r="1.2" />
-      <circle cx="6" cy="8" r="1.2" />
-      <circle cx="10" cy="8" r="1.2" />
-      <circle cx="6" cy="12" r="1.2" />
-      <circle cx="10" cy="12" r="1.2" />
-    </svg>
-  );
+function nextGroupName(groups: BoardGroup[]): string {
+  const used = new Set(groups.map((g) => g.name));
+  if (!used.has('新分组')) return '新分组';
+  let n = 2;
+  while (used.has(`新分组 ${n}`)) n += 1;
+  return `新分组 ${n}`;
 }
 
-function IconPencil() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M11.2 2.6l2.2 2.2-7.6 7.6-2.9.7.7-2.9z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconTrash() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M3 4.5h10M6.5 4.5V3h3v1.5M4.3 4.5l.6 8.2h6.2l.6-8.2"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-type FormProps = {
-  initial?: BoardGroup;
-  submitLabel: string;
-  onSubmit: (group: BoardGroup) => void;
-  onCancel: () => void;
-};
-
-function GroupForm({initial, submitLabel, onSubmit, onCancel}: FormProps): React.ReactNode {
-  const [name, setName] = useState(initial?.name ?? '');
-  const [icon, setIcon] = useState(initial?.icon ?? DEFAULT_GROUP_ICON);
-  const [color, setColor] = useState(initial?.color ?? DEFAULT_GROUP_COLOR);
-
-  const trimmed = name.trim();
-  const submit = () => {
-    if (!trimmed) return;
-    onSubmit({
-      id: initial?.id ?? newGroupId(),
-      name: trimmed,
-      icon,
-      color,
-      ...(initial?.builtin ? {builtin: true} : {}),
-    });
-  };
-
-  return (
-    <div className={styles.groupForm}>
-      <input
-        className={styles.fieldInput}
-        value={name}
-        autoFocus
-        maxLength={40}
-        placeholder="分组名称"
-        aria-label="分组名称"
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') submit();
-        }}
-      />
-
-      <div className={styles.pickerRow}>
-        <span className={styles.pickerLabel}>图标</span>
-        <div className={styles.iconGrid}>
-          {GROUP_ICONS.map((def) => (
-            <button
-              key={def.id}
-              type="button"
-              className={clsx(
-                styles.iconChoice,
-                icon === def.id && styles.iconChoiceOn,
-              )}
-              style={{color}}
-              title={def.label}
-              aria-label={def.label}
-              aria-pressed={icon === def.id}
-              onClick={() => setIcon(def.id)}>
-              <GroupIcon icon={def.id} size={15} />
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className={styles.pickerRow}>
-        <span className={styles.pickerLabel}>颜色</span>
-        <div className={styles.colorRow}>
-          {GROUP_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={clsx(
-                styles.colorChoice,
-                color === c && styles.colorChoiceOn,
-              )}
-              style={{background: c}}
-              title={c}
-              aria-label={`颜色 ${c}`}
-              aria-pressed={color === c}
-              onClick={() => setColor(c)}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className={styles.groupFormActions}>
-        <button type="button" className={styles.btn} onClick={onCancel}>
-          取消
-        </button>
-        <button
-          type="button"
-          className={clsx(styles.btn, styles.btnPrimary)}
-          disabled={!trimmed}
-          onClick={submit}>
-          {submitLabel}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-type RowProps = {
+type ItemProps = {
   group: BoardGroup;
   count: number;
-  editing: boolean;
-  onEdit: () => void;
-  onCancelEdit: () => void;
-  onSubmitEdit: (group: BoardGroup) => void;
-  onDelete: () => void;
+  selected: boolean;
+  onSelect: () => void;
 };
 
-function SortableGroupRow({
-  group,
-  count,
-  editing,
-  onEdit,
-  onCancelEdit,
-  onSubmitEdit,
-  onDelete,
-}: RowProps): React.ReactNode {
+function SortableGroupItem({group, count, selected, onSelect}: ItemProps): React.ReactNode {
   const {attributes, listeners, setNodeRef, transform, transition, isDragging} =
     useSortable({id: group.id});
   const style: React.CSSProperties = {
@@ -218,54 +73,32 @@ function SortableGroupRow({
     <li
       ref={setNodeRef}
       style={style}
-      className={clsx(styles.groupRow, isDragging && styles.groupRowDragging)}>
-      <div className={styles.groupRowMain}>
-        <button
-          type="button"
-          className={styles.dragHandle}
-          title="拖拽调整顺序"
-          aria-label={`拖拽调整「${group.name}」的顺序`}
-          {...attributes}
-          {...listeners}>
-          <IconGrip />
-        </button>
-        <span className={styles.groupRowIcon} style={{color: group.color}}>
-          <GroupIcon icon={group.icon} size={14} />
+      className={clsx(
+        styles.groupListItem,
+        selected && styles.groupListItemOn,
+        isDragging && styles.groupListItemDragging,
+      )}>
+      <button
+        type="button"
+        className={styles.groupListHandle}
+        title="拖拽调整顺序"
+        aria-label={`拖拽调整「${group.name}」的顺序`}
+        {...attributes}
+        {...listeners}>
+        <GripVertical size={15} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className={styles.groupListSelect}
+        aria-current={selected ? 'true' : undefined}
+        onClick={onSelect}>
+        <span className={styles.groupListIcon} style={{color: group.color}}>
+          <GroupIcon icon={group.icon} size={16} />
         </span>
-        <span className={styles.groupRowName}>{group.name}</span>
-        <span className={styles.groupRowCount}>{count} 块</span>
-        {group.builtin ? (
-          <span className={styles.groupBadge}>默认</span>
-        ) : (
-          <span className={styles.groupRowActions}>
-            <button
-              type="button"
-              className={styles.iconBtn}
-              title="编辑分组"
-              aria-label={`编辑分组「${group.name}」`}
-              onClick={onEdit}>
-              <IconPencil />
-            </button>
-            <button
-              type="button"
-              className={clsx(styles.iconBtn, styles.iconBtnDanger)}
-              title="删除分组"
-              aria-label={`删除分组「${group.name}」`}
-              onClick={onDelete}>
-              <IconTrash />
-            </button>
-          </span>
-        )}
-      </div>
-
-      {editing ? (
-        <GroupForm
-          initial={group}
-          submitLabel="保存"
-          onSubmit={onSubmitEdit}
-          onCancel={onCancelEdit}
-        />
-      ) : null}
+        <span className={styles.groupListName}>{group.name.trim() || '未命名分组'}</span>
+        {group.builtin ? <span className={styles.groupBadge}>默认</span> : null}
+        <span className={styles.groupListCount}>{count}</span>
+      </button>
     </li>
   );
 }
@@ -278,20 +111,47 @@ export default function GroupManagerModal({
   onSave,
 }: Props): React.ReactNode {
   const [draft, setDraft] = useState<BoardGroup[]>(groups);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusName, setFocusName] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const nameInputId = useId();
 
   useEffect(() => {
     if (!open) return;
     setDraft(groups);
-    setEditingId(null);
-    setCreating(false);
+    setSelectedId(initialSelectedId(groups));
+    setFocusName(false);
   }, [open, groups]);
+
+  useEffect(() => {
+    if (!focusName) return;
+    const input = nameInputRef.current;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+    setFocusName(false);
+  }, [focusName, selectedId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {activationConstraint: {distance: 4}}),
     useSensor(KeyboardSensor, {coordinateGetter: sortableKeyboardCoordinates}),
   );
+
+  const selected =
+    draft.find((g) => g.id === selectedId) ??
+    draft.find((g) => !g.builtin) ??
+    draft[0] ??
+    null;
+  const selectedCount = selected ? (counts[selected.id] ?? 0) : 0;
+  const hasEmptyName = draft.some((g) => !g.name.trim());
+
+  const updateSelected = (patch: Partial<BoardGroup>) => {
+    if (!selected || selected.builtin) return;
+    setDraft((prev) =>
+      prev.map((g) => (g.id === selected.id ? {...g, ...patch} : g)),
+    );
+  };
 
   const handleDragEnd = ({active, over}: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -302,15 +162,36 @@ export default function GroupManagerModal({
     });
   };
 
-  const handleDelete = (group: BoardGroup) => {
-    const count = counts[group.id] ?? 0;
+  const handleAdd = () => {
+    const group: BoardGroup = {
+      id: newGroupId(),
+      name: nextGroupName(draft),
+      icon: DEFAULT_GROUP_ICON,
+      color: DEFAULT_GROUP_COLOR,
+    };
+    setDraft((prev) => [...prev, group]);
+    setSelectedId(group.id);
+    setFocusName(true);
+  };
+
+  const handleDelete = () => {
+    if (!selected || selected.builtin) return;
+    const count = counts[selected.id] ?? 0;
     const message =
       count > 0
-        ? `删除分组「${group.name}」？组内的 ${count} 块白板会回到未分组。`
-        : `删除分组「${group.name}」？`;
+        ? `删除分组「${selected.name}」？组内的 ${count} 块白板会回到未分组。`
+        : `删除分组「${selected.name}」？`;
     if (!window.confirm(message)) return;
-    setDraft((prev) => prev.filter((g) => g.id !== group.id));
-    if (editingId === group.id) setEditingId(null);
+    const index = draft.findIndex((g) => g.id === selected.id);
+    const next = draft.filter((g) => g.id !== selected.id);
+    setDraft(next);
+    const fallback = next[Math.min(index, next.length - 1)] ?? next[0] ?? null;
+    setSelectedId(fallback?.id ?? null);
+  };
+
+  const handleSave = () => {
+    if (hasEmptyName) return;
+    onSave(draft.map((g) => (g.builtin ? g : {...g, name: g.name.trim()})));
   };
 
   return (
@@ -322,88 +203,217 @@ export default function GroupManagerModal({
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.modalBackdrop} />
         <Dialog.Popup
-          className={clsx(styles.modal, styles.modalWide)}
+          className={clsx(styles.modal, styles.groupManagerModal)}
           aria-label="管理分组">
-          <div className={styles.modalHeader}>
-            <Dialog.Title className={styles.modalTitle} render={<h3 />}>
-              管理分组
-            </Dialog.Title>
-            <Dialog.Close className={styles.modalClose} title="关闭（Esc）">
-              ×
+          <div className={styles.groupManagerHeader}>
+            <div>
+              <Dialog.Title className={styles.groupManagerTitle} render={<h3 />}>
+                管理分组
+              </Dialog.Title>
+              <p className={styles.groupManagerSubtitle}>
+                左侧选择分组，右侧编辑名称、图标与颜色；拖拽手柄调整顺序。
+              </p>
+            </div>
+            <Dialog.Close className={styles.modalClose} title="关闭（Esc）" aria-label="关闭">
+              <X size={18} aria-hidden="true" />
             </Dialog.Close>
           </div>
 
-          <div className={styles.modalBody}>
-            <p className={styles.modalHint}>
-              拖拽左侧手柄调整分组顺序；删除分组后，组内的白板会回到未分组。
-            </p>
-
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-              onDragEnd={handleDragEnd}>
-              <SortableContext
-                items={draft.map((g) => g.id)}
-                strategy={verticalListSortingStrategy}>
-                <ul className={styles.groupList}>
-                  {draft.map((group) => (
-                    <SortableGroupRow
-                      key={group.id}
-                      group={group}
-                      count={counts[group.id] ?? 0}
-                      editing={editingId === group.id}
-                      onEdit={() => {
-                        setCreating(false);
-                        setEditingId(group.id);
-                      }}
-                      onCancelEdit={() => setEditingId(null)}
-                      onSubmitEdit={(next) => {
-                        setDraft((prev) =>
-                          prev.map((g) => (g.id === next.id ? next : g)),
-                        );
-                        setEditingId(null);
-                      }}
-                      onDelete={() => handleDelete(group)}
-                    />
-                  ))}
-                </ul>
-              </SortableContext>
-            </DndContext>
-
-            {creating ? (
-              <div className={styles.groupFormStandalone}>
-                <GroupForm
-                  submitLabel="添加"
-                  onCancel={() => setCreating(false)}
-                  onSubmit={(group) => {
-                    setDraft((prev) => [...prev, group]);
-                    setCreating(false);
-                  }}
-                />
+          <div className={styles.groupManagerBody}>
+            <aside className={styles.groupManagerSidebar} aria-label="分组列表">
+              <div className={styles.groupManagerSidebarHead}>
+                <span>分组</span>
+                <span>{draft.length}</span>
               </div>
-            ) : (
-              <button
-                type="button"
-                className={styles.addGroupBtn}
-                onClick={() => {
-                  setEditingId(null);
-                  setCreating(true);
-                }}>
-                <IconPlus />
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+                onDragEnd={handleDragEnd}>
+                <SortableContext
+                  items={draft.map((g) => g.id)}
+                  strategy={verticalListSortingStrategy}>
+                  <ul className={styles.groupManagerList}>
+                    {draft.map((group) => (
+                      <SortableGroupItem
+                        key={group.id}
+                        group={group}
+                        count={counts[group.id] ?? 0}
+                        selected={selected?.id === group.id}
+                        onSelect={() => {
+                          setSelectedId(group.id);
+                          setFocusName(false);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
+              <button type="button" className={styles.groupManagerAdd} onClick={handleAdd}>
+                <Plus size={15} aria-hidden="true" />
                 新建分组
               </button>
-            )}
+            </aside>
+
+            <section className={styles.groupManagerDetail} aria-label="分组详情">
+              {selected ? (
+                <>
+                  <div className={styles.groupDetailPreview}>
+                    <span className={styles.groupDetailIcon} style={{color: selected.color}}>
+                      <GroupIcon icon={selected.icon} size={22} />
+                    </span>
+                    <div className={styles.groupDetailHeading}>
+                      <div className={styles.groupDetailName}>
+                        {selected.name.trim() || '未命名分组'}
+                      </div>
+                      <div className={styles.groupDetailMeta}>
+                        {selectedCount} 块白板{selected.builtin ? ' · 默认分组' : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  {selected.builtin ? (
+                    <div className={styles.groupDetailNote}>
+                      <p className={styles.groupDetailNoteTitle}>默认分组</p>
+                      <p className={styles.groupDetailNoteText}>
+                        「精选」由系统保留，名称、图标和颜色不可修改。在白板的右键菜单里可以把白板加入或移出精选。
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className={styles.groupField}>
+                        <label className={styles.groupFieldLabel} htmlFor={nameInputId}>
+                          名称
+                        </label>
+                        <input
+                          id={nameInputId}
+                          ref={nameInputRef}
+                          className={clsx(
+                            styles.groupFieldInput,
+                            !selected.name.trim() && styles.groupFieldInputInvalid,
+                          )}
+                          value={selected.name}
+                          maxLength={40}
+                          placeholder="分组名称"
+                          autoComplete="off"
+                          onChange={(e) => updateSelected({name: e.target.value})}
+                        />
+                        {!selected.name.trim() ? (
+                          <p className={styles.groupFieldError}>分组名称不能为空</p>
+                        ) : null}
+                      </div>
+
+                      <div className={styles.groupField}>
+                        <span className={styles.groupFieldLabel}>图标</span>
+                        <div
+                          className={styles.groupIconPicker}
+                          role="group"
+                          aria-label="分组图标">
+                          {GROUP_ICONS.map((def) => (
+                            <button
+                              key={def.id}
+                              type="button"
+                              className={clsx(
+                                styles.groupIconChoice,
+                                selected.icon === def.id && styles.groupIconChoiceOn,
+                              )}
+                              style={{color: selected.color}}
+                              title={def.label}
+                              aria-label={def.label}
+                              aria-pressed={selected.icon === def.id}
+                              onClick={() => updateSelected({icon: def.id})}>
+                              <GroupIcon icon={def.id} size={18} />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className={styles.groupField}>
+                        <span className={styles.groupFieldLabel}>颜色</span>
+                        <div
+                          className={styles.groupColorPicker}
+                          role="group"
+                          aria-label="分组颜色">
+                          {GROUP_COLORS.map((c) => {
+                            const on = selected.color === c.value;
+                            return (
+                              <button
+                                key={c.value}
+                                type="button"
+                                className={clsx(
+                                  styles.groupColorChoice,
+                                  on && styles.groupColorChoiceOn,
+                                )}
+                                title={c.name}
+                                aria-label={`颜色 ${c.name}`}
+                                aria-pressed={on}
+                                onClick={() => updateSelected({color: c.value})}>
+                                <span
+                                  className={styles.groupColorSwatch}
+                                  style={{background: c.value}}
+                                />
+                                <span className={styles.groupColorName}>{c.name}</span>
+                                {on ? (
+                                  <Check
+                                    className={styles.groupColorCheck}
+                                    size={14}
+                                    aria-hidden="true"
+                                  />
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className={styles.groupDangerZone}>
+                        <div>
+                          <div className={styles.groupDangerTitle}>删除分组</div>
+                          <p className={styles.groupDangerText}>
+                            {selectedCount > 0
+                              ? `删除后，组内的 ${selectedCount} 块白板会回到未分组。`
+                              : '删除后不可恢复。'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.groupDeleteBtn}
+                          onClick={handleDelete}>
+                          <Trash2 size={14} aria-hidden="true" />
+                          删除分组
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <div className={styles.groupDetailEmpty}>
+                  还没有分组，点击左侧「新建分组」开始整理。
+                </div>
+              )}
+            </section>
           </div>
 
-          <div className={styles.modalFooter}>
-            <Dialog.Close className={styles.btn}>取消</Dialog.Close>
-            <button
-              type="button"
-              className={clsx(styles.btn, styles.btnPrimary)}
-              onClick={() => onSave(draft)}>
-              保存
-            </button>
+          <div className={styles.groupManagerFooter}>
+            <span
+              className={clsx(
+                styles.groupManagerFooterHint,
+                hasEmptyName && styles.groupManagerFooterHintError,
+              )}>
+              {hasEmptyName ? '分组名称不能为空' : `共 ${draft.length} 个分组`}
+            </span>
+            <div className={styles.groupManagerFooterActions}>
+              <Dialog.Close className={clsx(styles.btn, styles.groupManagerAction)}>
+                取消
+              </Dialog.Close>
+              <button
+                type="button"
+                className={clsx(styles.btn, styles.btnPrimary, styles.groupManagerAction)}
+                disabled={hasEmptyName}
+                onClick={handleSave}>
+                保存
+              </button>
+            </div>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
