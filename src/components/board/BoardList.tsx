@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useId, useMemo, useState} from 'react';
 import clsx from 'clsx';
 import {ContextMenu} from '@base-ui/react/context-menu';
 import {
@@ -28,6 +28,7 @@ import type {
 } from '../../types/boardTypes';
 import {FEATURED_GROUP_ID, bucketize, buildLayout, buildLayoutFromSections, groupOf} from '../../utils/boardLayout';
 import type {BoardSection as BoardListSection} from '../../utils/boardLayout';
+import {readCollapsedGroups, writeCollapsedGroups} from '../../utils/boardGroupCollapse';
 import {formatBytes} from '../../utils/boardScene';
 import GroupManagerModal from './GroupManagerModal';
 import {GroupIcon} from './boardGroupIcons';
@@ -390,6 +391,8 @@ type SectionProps = {
   ready: boolean;
   dragging: boolean;
   showDivider: boolean;
+  collapsed: boolean;
+  onToggleCollapse: (id: string) => void;
 };
 
 function BoardSection({
@@ -402,8 +405,11 @@ function BoardSection({
   ready,
   dragging,
   showDivider,
+  collapsed,
+  onToggleCollapse,
 }: SectionProps): React.ReactNode {
   const {setNodeRef, isOver} = useDroppable({id: `${SECTION_PREFIX}${section.id}`});
+  const listId = useId();
   const rows = section.boards.map((board) => {
     const dndId = rowDndId(section.id, board.path);
     const rowProps = {
@@ -425,12 +431,12 @@ function BoardSection({
 
   const list = (
     <ul
-      ref={setNodeRef}
+      id={listId}
+      hidden={collapsed}
       className={clsx(
         'menu__list',
         ready && styles.sidebarList,
         dragging && styles.sectionDroppable,
-        isOver && styles.sectionOver,
       )}
       aria-label={section.group ? section.group.name : '未分组'}>
       {rows}
@@ -443,16 +449,36 @@ function BoardSection({
   );
 
   return (
-    <section className={styles.groupSection}>
+    <section
+      ref={setNodeRef}
+      className={clsx(styles.groupSection, isOver && styles.sectionOver)}>
       {showDivider ? <div className={styles.groupDivider} role="separator" /> : null}
       {section.group ? (
-        <div
+        <button
+          type="button"
           className={styles.groupHead}
-          style={{'--group-color': section.group.color} as React.CSSProperties}>
+          style={{'--group-color': section.group.color} as React.CSSProperties}
+          aria-expanded={!collapsed}
+          aria-controls={listId}
+          title={collapsed ? '展开分组' : '折叠分组'}
+          onClick={() => onToggleCollapse(section.id)}>
           <GroupIcon icon={section.group.icon} />
           <span className={styles.groupName}>{section.group.name}</span>
           <span className={styles.groupCount}>{section.boards.length}</span>
-        </div>
+          <svg
+            className={clsx(styles.groupChevron, !collapsed && styles.groupChevronOpen)}
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
       ) : null}
       {section.id ? (
         <SortableContext
@@ -496,6 +522,33 @@ export default function BoardList({
 
   const [managerOpen, setManagerOpen] = useState(false);
   const [dragPath, setDragPath] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setCollapsedGroups(readCollapsedGroups());
+  }, []);
+
+  const toggleGroup = useCallback(
+    (id: string) => {
+      const next = new Set(collapsedGroups);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setCollapsedGroups(next);
+      writeCollapsedGroups(next);
+    },
+    [collapsedGroups],
+  );
+
+  const expandGroup = useCallback(
+    (id: string) => {
+      if (!collapsedGroups.has(id)) return;
+      const next = new Set(collapsedGroups);
+      next.delete(id);
+      setCollapsedGroups(next);
+      writeCollapsedGroups(next);
+    },
+    [collapsedGroups],
+  );
 
   const searching = keyword.trim().length > 0;
 
@@ -654,6 +707,7 @@ export default function BoardList({
         return {...s, boards: list};
       });
       commit(next);
+      expandGroup(toId);
       return;
     }
 
@@ -674,6 +728,7 @@ export default function BoardList({
         return {...s, boards: list};
       });
       commit(next);
+      expandGroup(toId);
       return;
     }
 
@@ -691,6 +746,7 @@ export default function BoardList({
       return {...s, boards: list};
     });
     commit(next);
+    expandGroup(toId);
   };
 
   const panel = (
@@ -767,20 +823,28 @@ export default function BoardList({
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
             onDragCancel={() => setDragPath(null)}>
-            {visibleSections.map((section, index) => (
-              <BoardSection
-                key={section.id || '__ungrouped__'}
-                section={section}
-                activePath={activePath}
-                groups={groups}
-                issues={issues}
-                handlers={handlers}
-                readOnly={readOnly}
-                ready={readyOnce}
-                dragging={dragPath !== null}
-                showDivider={index > 0}
-              />
-            ))}
+            {visibleSections.map((section, index) => {
+              const sectionCollapsed =
+                !searching &&
+                section.group !== null &&
+                collapsedGroups.has(section.id);
+              return (
+                <BoardSection
+                  key={section.id || '__ungrouped__'}
+                  section={section}
+                  activePath={activePath}
+                  groups={groups}
+                  issues={issues}
+                  handlers={handlers}
+                  readOnly={readOnly}
+                  ready={readyOnce}
+                  dragging={dragPath !== null}
+                  showDivider={index > 0}
+                  collapsed={sectionCollapsed}
+                  onToggleCollapse={toggleGroup}
+                />
+              );
+            })}
             <DragOverlay>
               {draggingBoard ? (
                 <div className={styles.dragGhost}>

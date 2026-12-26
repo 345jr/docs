@@ -246,11 +246,28 @@
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  width: 100%;
+  margin: 0;
   padding: 0.45rem 0.75rem 0.25rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  font: inherit;
   font-size: 0.72rem;
   font-weight: var(--ifm-font-weight-bold);
   letter-spacing: 0.14em;
   color: color-mix(in srgb, var(--group-color, #c9971a) 82%, black);
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupHead:hover {
+  background: var(--ifm-color-emphasis-100);
+}
+
+.groupHead:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: -2px;
 }
 
 :global([data-theme='dark']) .groupHead {
@@ -273,6 +290,22 @@
   font-weight: var(--ifm-font-weight-normal);
   letter-spacing: 0;
   opacity: 0.65;
+}
+
+.groupChevron {
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: transform var(--ifm-transition-fast) var(--ifm-transition-timing-default);
+}
+
+.groupChevronOpen {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .groupChevron {
+    transition: none;
+  }
 }
 
 .groupDivider {
