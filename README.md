@@ -9,7 +9,7 @@ Docusaurus 3.10.2（classic 主题）+ React 19，纯静态站点；私有页面
 - `/private`：私有文档，存在 1 号机 `data/private-docs/`，不进 Git、不触发构建。
 - `/editor`：在线编辑，Tiptap 富文本改 1 号机的 docs 仓库，保存 = 写文件 + commit + push，自动走下面的上线链路。
 - `/whiteboard`：私有白板，Excalidraw 0.18.1（版本锁死）。存在 1 号机 `data/private-boards/<板名>/`：`board.excalidraw`（人看）、`agent.md`（Agent 看的派生视图）、`.meta.json`（创建时间）；图片走 R2。移动端只读。
-- `/calendar`：私有日历板，按月显示日期、农历、节气与法定节假日/调休，今天高亮；数据来自 `chinese-days`。事件分「事件库」和日期安排：在「事件库」里预设事件的名称、一句短文案、颜色与 lucide 图标，右键日期再从事件库选用；日期格会显示多个事件标签，放不下的以 `+N` 收起。数据存在 1 号机 steward（`/docs-api/calendar/events`）。
+- `/calendar`：私有日历板，按月显示日期、农历、节气与法定节假日/调休，今天高亮；数据来自 `chinese-days`。事件分「事件库」和日期安排：在「事件库」里预设事件的名称、一句短文案、颜色与 lucide 图标，右键日期的「添加事件」子菜单即可选用或新建；日期格会显示多个事件标签，放不下的以 `+N` 收起。数据存在 1 号机 steward（`/docs-api/calendar/events`）。
 
 四个私有页面共用 `STEWARD_DOCS_EDITOR_KEY`：`POST /docs-api/docs-editor/unlock` 换 24 小时 httpOnly `docs_session` Cookie。
 前端接口统一走 `https://api.lopop.top/docs-api/*`；Agent 和脚本也可以走 `https://docs.lopop.top/editor/api/*`。两条路最终都由 nginx 转给 1 号机的 steward（Go，`127.0.0.1:9092`）。

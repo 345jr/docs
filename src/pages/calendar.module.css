@@ -438,17 +438,6 @@
   font-weight: 600;
   line-height: 1.2;
   text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.eventChip:hover {
-  background: color-mix(in srgb, var(--event-color) 21%, transparent);
-}
-
-.eventChip:focus-visible {
-  outline: 2px solid var(--ifm-color-primary);
-  outline-offset: 1px;
 }
 
 .eventChipIcon {
@@ -466,10 +455,6 @@
 :global([data-theme='dark']) .eventChip {
   background: color-mix(in srgb, var(--event-color) 22%, transparent);
   color: color-mix(in srgb, var(--event-color) 55%, white);
-}
-
-:global([data-theme='dark']) .eventChip:hover {
-  background: color-mix(in srgb, var(--event-color) 32%, transparent);
 }
 
 .eventMore {
@@ -826,8 +811,7 @@
   .cell,
   .navButton,
   .todayButton,
-  .eventsButton,
-  .eventChip {
+  .eventsButton {
     transition: none;
   }
 }

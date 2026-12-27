@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   CircleMinus,
@@ -25,7 +26,6 @@ import {fetchCalendarEvents, saveCalendarEvents} from '../utils/calendarEventsCl
 import {createEventId, emptyCalendarEventData, resolveCalendarEvents} from '../utils/calendarEvents';
 import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../utils/calendarEvents';
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
-import EventPresetPickerDialog from '../components/calendar/EventPresetPickerDialog';
 import {EventIcon} from '../components/calendar/EventIcon';
 import styles from './calendar.module.css';
 import dialogStyles from '../components/calendar/calendarDialogs.module.css';
@@ -49,8 +49,10 @@ function weekdayLabel(key: string): string {
 type DayCellProps = {
   cell: CalendarCell;
   events: CalendarEvent[];
+  presets: CalendarEventPreset[];
   compact: boolean;
-  onAddEvent: (date: string) => void;
+  onAssignEvent: (date: string, presetId: string) => Promise<void>;
+  onCreateEvent: (date: string) => void;
   onRemoveEvent: (event: CalendarEvent) => void;
   onManageEvents: () => void;
 };
@@ -58,8 +60,10 @@ type DayCellProps = {
 function DayCell({
   cell,
   events,
+  presets,
   compact,
-  onAddEvent,
+  onAssignEvent,
+  onCreateEvent,
   onRemoveEvent,
   onManageEvents,
 }: DayCellProps): React.ReactNode {
@@ -75,6 +79,18 @@ function DayCell({
     .join(' · ');
   const visibleEvents = events.slice(0, compact ? 1 : 2);
   const moreCount = events.length - visibleEvents.length;
+  const [addingPresetId, setAddingPresetId] = useState<string | null>(null);
+  const assignedPresetIds = new Set(events.map((item) => item.presetId));
+
+  const handleAssignPreset = (presetId: string) => {
+    if (addingPresetId) return;
+    setAddingPresetId(presetId);
+    onAssignEvent(cell.date, presetId)
+      .catch((error) => {
+        toast.error(`添加失败：${error instanceof Error ? error.message : String(error)}`);
+      })
+      .finally(() => setAddingPresetId(null));
+  };
 
   return (
     <ContextMenu.Root>
@@ -108,18 +124,16 @@ function DayCell({
               events.length > 1 && styles.cellEventsCompact,
             )}>
             {visibleEvents.map((item) => (
-              <button
+              <span
                 key={item.id}
-                type="button"
                 className={styles.eventChip}
                 style={{'--event-color': item.color} as React.CSSProperties}
-                title={item.text ? `${item.title} · ${item.text}` : item.title}
-                onClick={() => onAddEvent(cell.date)}>
+                title={item.text ? `${item.title} · ${item.text}` : item.title}>
                 <span className={styles.eventChipIcon}>
                   <EventIcon name={item.icon} size={12} />
                 </span>
                 <span className={styles.eventChipTitle}>{item.title}</span>
-              </button>
+              </span>
             ))}
             {moreCount > 0 ? (
               <span className={styles.eventMore} title={`还有 ${moreCount} 个事件，右键查看`}>
@@ -149,14 +163,74 @@ function DayCell({
                 <span className={dialogStyles.dayMenuWeekday}>{weekdayLabel(cell.date)}</span>
                 {cell.isToday ? <span className={dialogStyles.dayMenuToday}>今天</span> : null}
               </ContextMenu.GroupLabel>
-              <ContextMenu.Item
-                className={dialogStyles.dayMenuItem}
-                onClick={() => onAddEvent(cell.date)}>
-                <span className={dialogStyles.dayMenuIcon}>
-                  <Plus size={16} aria-hidden="true" />
-                </span>
-                <span className={dialogStyles.dayMenuText}>添加事件</span>
-              </ContextMenu.Item>
+              <ContextMenu.SubmenuRoot>
+                <ContextMenu.SubmenuTrigger className={dialogStyles.dayMenuItem}>
+                  <span className={dialogStyles.dayMenuIcon}>
+                    <Plus size={16} aria-hidden="true" />
+                  </span>
+                  <span className={dialogStyles.dayMenuText}>添加事件</span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </ContextMenu.SubmenuTrigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Positioner
+                    className={clsx(
+                      dialogStyles.dayMenuPositioner,
+                      compact && dialogStyles.dayMenuPositionerCompact,
+                    )}
+                    sideOffset={12}
+                    collisionPadding={8}
+                    collisionAvoidance={{
+                      side: 'flip',
+                      align: 'shift',
+                      fallbackAxisSide: 'end',
+                    }}>
+                    <ContextMenu.Popup
+                      className={clsx(dialogStyles.dayMenu, dialogStyles.dayMenuSubmenu)}>
+                      {presets.length === 0 ? (
+                        <p className={dialogStyles.dayMenuEmpty}>事件库还是空的</p>
+                      ) : (
+                        <ContextMenu.Group className={dialogStyles.dayMenuGroup}>
+                          {presets.map((preset) => {
+                            const added = assignedPresetIds.has(preset.id);
+                            return (
+                              <ContextMenu.Item
+                                key={preset.id}
+                                className={dialogStyles.dayMenuItem}
+                                disabled={added || addingPresetId !== null}
+                                onClick={() => handleAssignPreset(preset.id)}>
+                                <span
+                                  className={clsx(
+                                    dialogStyles.dayMenuIcon,
+                                    dialogStyles.dayMenuPresetIcon,
+                                  )}
+                                  style={{'--event-color': preset.color} as React.CSSProperties}>
+                                  <EventIcon name={preset.icon} size={16} />
+                                </span>
+                                <span className={dialogStyles.dayMenuText}>{preset.title}</span>
+                                {added ? (
+                                  <span className={dialogStyles.dayMenuAdded}>
+                                    <Check size={12} aria-hidden="true" />
+                                    已添加
+                                  </span>
+                                ) : null}
+                              </ContextMenu.Item>
+                            );
+                          })}
+                        </ContextMenu.Group>
+                      )}
+                      <ContextMenu.Separator className={dialogStyles.dayMenuSeparator} />
+                      <ContextMenu.Item
+                        className={dialogStyles.dayMenuItem}
+                        onClick={() => onCreateEvent(cell.date)}>
+                        <span className={dialogStyles.dayMenuIcon}>
+                          <Plus size={16} aria-hidden="true" />
+                        </span>
+                        <span className={dialogStyles.dayMenuText}>新建事件…</span>
+                      </ContextMenu.Item>
+                    </ContextMenu.Popup>
+                  </ContextMenu.Positioner>
+                </ContextMenu.Portal>
+              </ContextMenu.SubmenuRoot>
               {events.length > 0 ? (
                 <>
                   <ContextMenu.Separator className={dialogStyles.dayMenuSeparator} />
@@ -170,9 +244,19 @@ function DayCell({
                     </ContextMenu.SubmenuTrigger>
                     <ContextMenu.Portal>
                       <ContextMenu.Positioner
-                        className={dialogStyles.dayMenuPositioner}
-                        sideOffset={4}>
-                        <ContextMenu.Popup className={dialogStyles.dayMenu}>
+                        className={clsx(
+                          dialogStyles.dayMenuPositioner,
+                          compact && dialogStyles.dayMenuPositionerCompact,
+                        )}
+                        sideOffset={12}
+                        collisionPadding={8}
+                        collisionAvoidance={{
+                          side: 'flip',
+                          align: 'shift',
+                          fallbackAxisSide: 'end',
+                        }}>
+                        <ContextMenu.Popup
+                          className={clsx(dialogStyles.dayMenu, dialogStyles.dayMenuSubmenu)}>
                           {events.map((item) => (
                             <ContextMenu.Item
                               key={item.id}
@@ -292,8 +376,6 @@ function CalendarBoard(): React.ReactNode {
     initialCreate: boolean;
     assignDate: string | null;
   } | null>(null);
-  const [pickerDate, setPickerDate] = useState<string | null>(null);
-
   const loadEvents = useCallback(async () => {
     setEventsLoading(true);
     try {
@@ -397,10 +479,13 @@ function CalendarBoard(): React.ReactNode {
     [removeAssignment],
   );
 
-  const openPicker = useCallback((date: string) => setPickerDate(date), []);
-
   const openManager = useCallback(
     () => setManager({initialCreate: false, assignDate: null}),
+    [],
+  );
+
+  const openCreateManager = useCallback(
+    (date: string) => setManager({initialCreate: true, assignDate: date}),
     [],
   );
 
@@ -528,8 +613,10 @@ function CalendarBoard(): React.ReactNode {
                   key={cell.date}
                   cell={cell}
                   events={eventsByDate.get(cell.date) ?? []}
+                  presets={eventData.presets}
                   compact={compact}
-                  onAddEvent={openPicker}
+                  onAssignEvent={assignPreset}
+                  onCreateEvent={openCreateManager}
                   onRemoveEvent={handleRemoveEvent}
                   onManageEvents={openManager}
                 />
@@ -576,25 +663,6 @@ function CalendarBoard(): React.ReactNode {
           </div>
         </footer>
       </div>
-      <EventPresetPickerDialog
-        open={pickerDate !== null}
-        date={pickerDate ?? today}
-        presets={eventData.presets}
-        assignedPresetIds={(eventsByDate.get(pickerDate ?? '') ?? []).map((item) => item.presetId)}
-        onClose={() => setPickerDate(null)}
-        onPick={(presetId) =>
-          pickerDate ? assignPreset(pickerDate, presetId) : Promise.resolve()
-        }
-        onManage={() => {
-          setPickerDate(null);
-          setManager({initialCreate: false, assignDate: null});
-        }}
-        onCreate={() => {
-          const date = pickerDate;
-          setPickerDate(null);
-          setManager({initialCreate: true, assignDate: date});
-        }}
-      />
       <EventManagerDialog
         open={manager !== null}
         presets={eventData.presets}
