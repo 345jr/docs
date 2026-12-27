@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {WEEKDAY_LABELS, buildMonth, formatDateKey} from '../src/utils/calendarBoard.ts';
+import {
+  WEEKDAY_LABELS,
+  buildMonth,
+  daysBetween,
+  formatDateKey,
+  getCurrentSolarTerm,
+  getNextHoliday,
+} from '../src/utils/calendarBoard.ts';
 
 const october = buildMonth(2026, 10, '2026-10-01');
 
@@ -79,4 +86,51 @@ test('农历初一显示月份，其余显示日名', () => {
 test('格式化日期使用本地年月日并补零', () => {
   assert.equal(formatDateKey(new Date(2026, 0, 5)), '2026-01-05');
   assert.equal(formatDateKey(new Date(2026, 11, 27)), '2026-12-27');
+});
+
+test('当前节气取最近一个已过的节气，并按天计算已过天数', () => {
+  assert.deepEqual(getCurrentSolarTerm('2026-12-27'), {
+    name: '冬至',
+    date: '2026-12-22',
+    daysSince: 5,
+  });
+  assert.equal(getCurrentSolarTerm('2026-12-22').daysSince, 0);
+  assert.equal(getCurrentSolarTerm('2027-01-01').name, '冬至');
+  assert.equal(getCurrentSolarTerm('2027-01-01').daysSince, 10);
+  assert.deepEqual(getCurrentSolarTerm('2027-01-05'), {
+    name: '小寒',
+    date: '2027-01-05',
+    daysSince: 0,
+  });
+});
+
+test('下一个节日取最近的假期起始日并计算倒计时', () => {
+  assert.deepEqual(getNextHoliday('2026-12-27'), {
+    name: '元旦',
+    date: '2027-01-01',
+    daysLeft: 5,
+    inHoliday: false,
+  });
+  assert.equal(getNextHoliday('2027-01-01').daysLeft, 0);
+  assert.equal(getNextHoliday('2027-01-01').inHoliday, false);
+  assert.deepEqual(getNextHoliday('2027-01-02'), {
+    name: '元旦',
+    date: '2027-01-01',
+    daysLeft: 0,
+    inHoliday: true,
+  });
+  assert.deepEqual(getNextHoliday('2027-01-04'), {
+    name: '春节',
+    date: '2027-02-05',
+    daysLeft: 32,
+    inHoliday: false,
+  });
+  assert.equal(getNextHoliday('2027-12-31'), null);
+});
+
+test('日期差按 UTC 天计算，不受夏令时影响', () => {
+  assert.equal(daysBetween('2026-12-27', '2027-01-01'), 5);
+  assert.equal(daysBetween('2027-02-28', '2027-03-01'), 1);
+  assert.equal(daysBetween('2028-02-28', '2028-03-01'), 2);
+  assert.equal(daysBetween('2027-01-01', '2026-12-27'), -5);
 });

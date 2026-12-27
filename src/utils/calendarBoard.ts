@@ -1,6 +1,6 @@
 import chineseDays from 'chinese-days/dist/index.min.js';
 
-const {getDayDetail, getLunarDate, getSolarTerms} = chineseDays;
+const {getDayDetail, getHolidaysInRange, getLunarDate, getSolarTerms} = chineseDays;
 
 export const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
@@ -35,12 +35,34 @@ export type CalendarMonth = {
   holidayRuns: HolidayRun[];
 };
 
+export type SolarTermSummary = {
+  name: string;
+  date: string;
+  daysSince: number;
+};
+
+export type HolidayCountdown = {
+  name: string;
+  date: string;
+  daysLeft: number;
+  inHoliday: boolean;
+};
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }
 
 export function formatDateKey(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function dateKeyToUtc(key: string): number {
+  const [year, month, day] = key.split('-').map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((dateKeyToUtc(to) - dateKeyToUtc(from)) / 86_400_000);
 }
 
 function parseHolidayName(name: string): string | null {
@@ -115,4 +137,41 @@ export function buildMonth(year: number, month: number, today: string): Calendar
   const lunarMeta = `农历${mid.yearCyl}${mid.zodiac}年 · ${mid.lunarMonCN}`;
 
   return {year, month, cells, lunarMeta, holidayRuns};
+}
+
+export function getCurrentSolarTerm(today: string): SolarTermSummary | null {
+  const year = Number(today.slice(0, 4));
+  const terms = getSolarTerms(`${year - 1}-01-01`, today).sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  const current = terms[terms.length - 1];
+  if (!current) return null;
+  return {name: current.name, date: current.date, daysSince: daysBetween(current.date, today)};
+}
+
+export function getNextHoliday(today: string): HolidayCountdown | null {
+  const year = Number(today.slice(0, 4));
+  const dates = getHolidaysInRange(`${year - 1}-12-01`, `${year + 1}-12-31`, false);
+  const runs: {name: string; start: string; end: string}[] = [];
+  for (const date of dates) {
+    const detail = getDayDetail(date);
+    const name = parseHolidayName(detail.name);
+    if (!name || detail.work) continue;
+    const last = runs[runs.length - 1];
+    if (last && last.name === name && daysBetween(last.end, date) === 1) {
+      last.end = date;
+    } else {
+      runs.push({name, start: date, end: date});
+    }
+  }
+  for (const run of runs) {
+    if (run.end < today) continue;
+    return {
+      name: run.name,
+      date: run.start,
+      daysLeft: Math.max(0, daysBetween(today, run.start)),
+      inHoliday: run.start < today,
+    };
+  }
+  return null;
 }

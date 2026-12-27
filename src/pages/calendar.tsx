@@ -5,7 +5,13 @@ import {ChevronLeft, ChevronRight} from 'lucide-react';
 import toast, {Toaster} from 'react-hot-toast';
 import LoginForm from '../components/LoginForm';
 import {UNAUTHORIZED_EVENT, probeSession, unlock} from '../utils/privateAuth';
-import {WEEKDAY_LABELS, buildMonth, formatDateKey} from '../utils/calendarBoard';
+import {
+  WEEKDAY_LABELS,
+  buildMonth,
+  formatDateKey,
+  getCurrentSolarTerm,
+  getNextHoliday,
+} from '../utils/calendarBoard';
 import type {CalendarCell} from '../utils/calendarBoard';
 import styles from './calendar.module.css';
 
@@ -13,6 +19,16 @@ type MonthView = {year: number; month: number};
 
 function viewFromDate(date: Date): MonthView {
   return {year: date.getFullYear(), month: date.getMonth() + 1};
+}
+
+function monthDayLabel(key: string): string {
+  const [, month, day] = key.split('-').map(Number);
+  return `${month}月${day}日`;
+}
+
+function weekdayLabel(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  return WEEKDAY_LABELS[(new Date(year, month - 1, day).getDay() + 6) % 7];
 }
 
 function DayCell({cell}: {cell: CalendarCell}): React.ReactNode {
@@ -59,6 +75,57 @@ function DayCell({cell}: {cell: CalendarCell}): React.ReactNode {
         </span>
       </div>
     </div>
+  );
+}
+
+function Almanac({today}: {today: string}): React.ReactNode {
+  const term = useMemo(() => getCurrentSolarTerm(today), [today]);
+  const holiday = useMemo(() => getNextHoliday(today), [today]);
+
+  return (
+    <aside className={styles.almanac} aria-label="节气与节日倒计时">
+      <div className={styles.almanacItem}>
+        <span className={styles.almanacLabel}>当前节气</span>
+        {term ? (
+          <>
+            <span className={styles.almanacMain}>
+              <span className={styles.almanacName}>{term.name}</span>
+              <span className={styles.almanacDate}>{monthDayLabel(term.date)}</span>
+            </span>
+            <span className={styles.almanacSub}>已过 {term.daysSince} 天</span>
+          </>
+        ) : (
+          <span className={styles.almanacSub}>暂无数据</span>
+        )}
+      </div>
+      <span className={styles.almanacDivider} aria-hidden="true" />
+      <div className={styles.almanacItem}>
+        <span className={styles.almanacLabel}>下一个节日</span>
+        {holiday ? (
+          <>
+            <span className={styles.almanacMain}>
+              <span className={styles.almanacName}>{holiday.name}</span>
+              <span className={styles.almanacDate}>
+                {monthDayLabel(holiday.date)} · {weekdayLabel(holiday.date)}
+              </span>
+            </span>
+            <span className={styles.almanacSub}>
+              {holiday.inHoliday ? (
+                <span className={styles.almanacToday}>假期中</span>
+              ) : holiday.daysLeft === 0 ? (
+                <span className={styles.almanacToday}>就是今天</span>
+              ) : (
+                <>
+                  还有 <strong className={styles.almanacDays}>{holiday.daysLeft}</strong> 天
+                </>
+              )}
+            </span>
+          </>
+        ) : (
+          <span className={styles.almanacSub}>暂无数据</span>
+        )}
+      </div>
+    </aside>
   );
 }
 
@@ -114,14 +181,41 @@ function CalendarBoard(): React.ReactNode {
     <main className={styles.page}>
       <div className={styles.inner}>
         <header className={styles.header}>
-          <div>
+          <div className={styles.heading}>
             <p className={styles.eyebrow}>日历板</p>
-            <h1 className={styles.title} aria-live="polite" aria-atomic="true">
-              {view.year}
-              <span className={styles.titleUnit}>年</span>
-              {view.month}
-              <span className={styles.titleUnit}>月</span>
-            </h1>
+            <div className={styles.titleRow}>
+              <h1 className={styles.title} aria-live="polite" aria-atomic="true">
+                {view.year}
+                <span className={styles.titleUnit}>年</span>
+                {view.month}
+                <span className={styles.titleUnit}>月</span>
+              </h1>
+              <div className={styles.controls} role="group" aria-label="切换月份">
+                <button
+                  type="button"
+                  className={styles.navButton}
+                  onClick={() => shiftMonth(-1)}
+                  aria-label="上个月"
+                  title="上个月（←）">
+                  <ChevronLeft size={20} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.todayButton}
+                  onClick={goToToday}
+                  title="回到今天（T）">
+                  今天
+                </button>
+                <button
+                  type="button"
+                  className={styles.navButton}
+                  onClick={() => shiftMonth(1)}
+                  aria-label="下个月"
+                  title="下个月（→）">
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <p className={styles.meta}>
               <span>{month.lunarMeta}</span>
               {month.holidayRuns.length > 0 ? (
@@ -134,31 +228,7 @@ function CalendarBoard(): React.ReactNode {
               ) : null}
             </p>
           </div>
-          <div className={styles.controls} role="group" aria-label="切换月份">
-            <button
-              type="button"
-              className={styles.navButton}
-              onClick={() => shiftMonth(-1)}
-              aria-label="上个月"
-              title="上个月（←）">
-              <ChevronLeft size={20} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={styles.todayButton}
-              onClick={goToToday}
-              title="回到今天（T）">
-              今天
-            </button>
-            <button
-              type="button"
-              className={styles.navButton}
-              onClick={() => shiftMonth(1)}
-              aria-label="下个月"
-              title="下个月（→）">
-              <ChevronRight size={20} aria-hidden="true" />
-            </button>
-          </div>
+          <Almanac today={today} />
         </header>
 
         <div className={styles.weekdays} aria-hidden="true">
