@@ -155,8 +155,51 @@
   background: color-mix(in srgb, var(--ifm-color-primary) 18%, var(--ifm-background-surface-color));
 }
 
+.eventsButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--cal-line-strong);
+  border-radius: 999px;
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-font-color-base);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.eventsButton:hover {
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--ifm-color-primary) 8%, var(--ifm-background-surface-color));
+}
+
+.eventCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ifm-color-primary);
+  color: var(--cal-today-fg);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .navButton:focus-visible,
-.todayButton:focus-visible {
+.todayButton:focus-visible,
+.eventsButton:focus-visible {
   outline: 2px solid var(--ifm-color-primary);
   outline-offset: 2px;
 }
@@ -359,6 +402,67 @@
   min-width: 0;
 }
 
+.cellEvents {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.eventChip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ifm-color-primary) 11%, transparent);
+  color: var(--ifm-color-primary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.eventChip:hover {
+  background: color-mix(in srgb, var(--ifm-color-primary) 19%, transparent);
+}
+
+.eventChip:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 1px;
+}
+
+.eventChipIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.eventChipTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventMore {
+  flex-shrink: 0;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-500);
+  font-variant-numeric: tabular-nums;
+}
+
+.outside .eventChip {
+  opacity: 0.5;
+}
+
 .label {
   display: block;
   overflow: hidden;
@@ -414,6 +518,42 @@
 .today .day {
   background: var(--ifm-color-primary);
   color: var(--cal-today-fg);
+}
+
+.eventsAlert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, #bf4a3c 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, #bf4a3c 9%, transparent);
+  color: #a23a2d;
+  font-size: 0.78rem;
+}
+
+:global([data-theme='dark']) .eventsAlert {
+  color: #ff9d8f;
+}
+
+.eventsRetry {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.eventsRetry:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .outside.today .day,
@@ -540,6 +680,12 @@
     font-size: 0.8rem;
   }
 
+  .eventsButton {
+    height: 36px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
   .weekdays {
     padding-bottom: 4px;
     font-size: 0.68rem;
@@ -571,6 +717,21 @@
 
   .label {
     font-size: 0.63rem;
+  }
+
+  .cellEvents {
+    gap: 2px;
+  }
+
+  .eventChip {
+    gap: 3px;
+    padding: 2px 4px;
+    border-radius: 5px;
+    font-size: 0.58rem;
+  }
+
+  .eventMore {
+    font-size: 0.56rem;
   }
 
   .badge {
@@ -637,7 +798,9 @@
 
   .cell,
   .navButton,
-  .todayButton {
+  .todayButton,
+  .eventsButton,
+  .eventChip {
     transition: none;
   }
 }

@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
-import {ChevronLeft, ChevronRight} from 'lucide-react';
+import {ChevronLeft, ChevronRight, ListChecks, Plus, Settings2} from 'lucide-react';
+import {ContextMenu} from '@base-ui/react/context-menu';
 import toast, {Toaster} from 'react-hot-toast';
 import LoginForm from '../components/LoginForm';
 import {UNAUTHORIZED_EVENT, probeSession, unlock} from '../utils/privateAuth';
@@ -13,7 +14,13 @@ import {
   getNextHoliday,
 } from '../utils/calendarBoard';
 import type {CalendarCell} from '../utils/calendarBoard';
+import {fetchCalendarEvents, saveCalendarEvents} from '../utils/calendarEventsClient';
+import type {CalendarEvent} from '../utils/calendarEvents';
+import EventEditorDialog from '../components/calendar/EventEditorDialog';
+import EventManagerDialog from '../components/calendar/EventManagerDialog';
+import {EventIcon} from '../components/calendar/EventIcon';
 import styles from './calendar.module.css';
+import dialogStyles from '../components/calendar/calendarDialogs.module.css';
 
 type MonthView = {year: number; month: number};
 
@@ -31,50 +38,138 @@ function weekdayLabel(key: string): string {
   return WEEKDAY_LABELS[(new Date(year, month - 1, day).getDay() + 6) % 7];
 }
 
-function DayCell({cell}: {cell: CalendarCell}): React.ReactNode {
+type DayCellProps = {
+  cell: CalendarCell;
+  events: CalendarEvent[];
+  onAddEvent: (date: string) => void;
+  onEditEvent: (event: CalendarEvent) => void;
+  onManageEvents: () => void;
+};
+
+function DayCell({
+  cell,
+  events,
+  onAddEvent,
+  onEditEvent,
+  onManageEvents,
+}: DayCellProps): React.ReactNode {
   const description = [
     cell.date,
     cell.isToday ? '今天' : null,
     `农历${cell.lunar}`,
     cell.solarTerm,
     cell.holiday ? `${cell.holiday}${cell.isRest ? '，休息' : '，调休上班'}` : null,
+    events.length > 0 ? `事件：${events.map((item) => item.title).join('、')}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
+  const firstEvent = events[0];
+  const moreCount = events.length - 1;
 
   return (
-    <div
-      role="gridcell"
-      className={clsx(
-        styles.cell,
-        !cell.inMonth && styles.outside,
-        cell.isWeekend && styles.weekend,
-        cell.isRest && styles.rest,
-        cell.isMakeup && styles.makeup,
-        cell.isToday && styles.today,
-      )}
-      aria-label={description}
-      aria-current={cell.isToday ? 'date' : undefined}
-      title={description}>
-      <div className={styles.cellTop}>
-        <span className={styles.day}>{cell.day}</span>
-        <span className={styles.flags}>
-          {cell.isToday ? <span className={styles.todayLabel}>今天</span> : null}
-          {cell.isRest ? <span className={clsx(styles.badge, styles.restBadge)}>休</span> : null}
-          {cell.isMakeup ? <span className={clsx(styles.badge, styles.makeupBadge)}>班</span> : null}
-        </span>
-      </div>
-      <div className={styles.cellBottom}>
-        <span
-          className={clsx(
-            styles.label,
-            cell.labelKind === 'holiday' && styles.holidayLabel,
-            cell.labelKind === 'term' && styles.termLabel,
-          )}>
-          {cell.label}
-        </span>
-      </div>
-    </div>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger
+        role="gridcell"
+        className={clsx(
+          styles.cell,
+          !cell.inMonth && styles.outside,
+          cell.isWeekend && styles.weekend,
+          cell.isRest && styles.rest,
+          cell.isMakeup && styles.makeup,
+          cell.isToday && styles.today,
+        )}
+        aria-label={description}
+        aria-current={cell.isToday ? 'date' : undefined}
+        title={description}>
+        <div className={styles.cellTop}>
+          <span className={styles.day}>{cell.day}</span>
+          <span className={styles.flags}>
+            {cell.isToday ? <span className={styles.todayLabel}>今天</span> : null}
+            {cell.isRest ? <span className={clsx(styles.badge, styles.restBadge)}>休</span> : null}
+            {cell.isMakeup ? (
+              <span className={clsx(styles.badge, styles.makeupBadge)}>班</span>
+            ) : null}
+          </span>
+        </div>
+        {firstEvent ? (
+          <div className={styles.cellEvents}>
+            <button
+              type="button"
+              className={styles.eventChip}
+              title={firstEvent.text ? `${firstEvent.title} · ${firstEvent.text}` : firstEvent.title}
+              onClick={() => onEditEvent(firstEvent)}>
+              <span className={styles.eventChipIcon}>
+                <EventIcon name={firstEvent.icon} size={12} />
+              </span>
+              <span className={styles.eventChipTitle}>{firstEvent.title}</span>
+            </button>
+            {moreCount > 0 ? (
+              <span className={styles.eventMore} title={`还有 ${moreCount} 个事件，右键查看`}>
+                +{moreCount}
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <div className={styles.cellBottom}>
+            <span
+              className={clsx(
+                styles.label,
+                cell.labelKind === 'holiday' && styles.holidayLabel,
+                cell.labelKind === 'term' && styles.termLabel,
+              )}>
+              {cell.label}
+            </span>
+          </div>
+        )}
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Positioner className={dialogStyles.dayMenuPositioner}>
+          <ContextMenu.Popup className={dialogStyles.dayMenu}>
+            <ContextMenu.Group className={dialogStyles.dayMenuGroup}>
+              <ContextMenu.GroupLabel className={dialogStyles.dayMenuLabel}>
+                <span>{monthDayLabel(cell.date)}</span>
+                <span className={dialogStyles.dayMenuWeekday}>{weekdayLabel(cell.date)}</span>
+                {cell.isToday ? <span className={dialogStyles.dayMenuToday}>今天</span> : null}
+              </ContextMenu.GroupLabel>
+              <ContextMenu.Item
+                className={dialogStyles.dayMenuItem}
+                onClick={() => onAddEvent(cell.date)}>
+                <span className={dialogStyles.dayMenuIcon}>
+                  <Plus size={16} aria-hidden="true" />
+                </span>
+                <span className={dialogStyles.dayMenuText}>添加事件</span>
+              </ContextMenu.Item>
+              {events.length > 0 ? (
+                <>
+                  <ContextMenu.Separator className={dialogStyles.dayMenuSeparator} />
+                  {events.map((item) => (
+                    <ContextMenu.Item
+                      key={item.id}
+                      className={dialogStyles.dayMenuItem}
+                      onClick={() => onEditEvent(item)}>
+                      <span className={dialogStyles.dayMenuIcon}>
+                        <EventIcon name={item.icon} size={16} />
+                      </span>
+                      <span className={dialogStyles.dayMenuText}>{item.title}</span>
+                      {item.text ? (
+                        <span className={dialogStyles.dayMenuSub}>{item.text}</span>
+                      ) : null}
+                    </ContextMenu.Item>
+                  ))}
+                </>
+              ) : null}
+              <ContextMenu.Separator className={dialogStyles.dayMenuSeparator} />
+              <ContextMenu.Item className={dialogStyles.dayMenuItem} onClick={onManageEvents}>
+                <span className={dialogStyles.dayMenuIcon}>
+                  <Settings2 size={16} aria-hidden="true" />
+                </span>
+                <span className={dialogStyles.dayMenuText}>管理事件</span>
+              </ContextMenu.Item>
+            </ContextMenu.Group>
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
   );
 }
 
@@ -142,6 +237,66 @@ function CalendarBoard(): React.ReactNode {
   }, []);
 
   const month = useMemo(() => buildMonth(view.year, view.month, today), [view, today]);
+
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [editor, setEditor] = useState<{date: string; event: CalendarEvent | null} | null>(null);
+  const [managerOpen, setManagerOpen] = useState(false);
+
+  const loadEvents = useCallback(async () => {
+    setEventsLoading(true);
+    try {
+      setEvents(await fetchCalendarEvents());
+      setEventsError(null);
+    } catch (error) {
+      setEventsError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setEventsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    for (const item of events) {
+      const list = map.get(item.date);
+      if (list) list.push(item);
+      else map.set(item.date, [item]);
+    }
+    return map;
+  }, [events]);
+
+  const saveEvent = useCallback(
+    async (next: CalendarEvent) => {
+      const exists = events.some((item) => item.id === next.id);
+      const candidate = exists
+        ? events.map((item) => (item.id === next.id ? next : item))
+        : [...events, next];
+      setEvents(await saveCalendarEvents(candidate));
+    },
+    [events],
+  );
+
+  const deleteEvent = useCallback(
+    async (id: string) => {
+      setEvents(await saveCalendarEvents(events.filter((item) => item.id !== id)));
+    },
+    [events],
+  );
+
+  const openAddEvent = useCallback((date: string) => {
+    setEditor({date, event: null});
+  }, []);
+
+  const openEditEvent = useCallback((event: CalendarEvent) => {
+    setEditor({date: event.date, event});
+  }, []);
+
+  const openManager = useCallback(() => setManagerOpen(true), []);
 
   const shiftMonth = useCallback((delta: number) => {
     setView((current) => {
@@ -214,6 +369,18 @@ function CalendarBoard(): React.ReactNode {
                   title="下个月（→）">
                   <ChevronRight size={20} aria-hidden="true" />
                 </button>
+                <button
+                  type="button"
+                  className={styles.eventsButton}
+                  onClick={openManager}
+                  title="管理事件"
+                  aria-label={events.length > 0 ? `管理事件，共 ${events.length} 个` : '管理事件'}>
+                  <ListChecks size={16} aria-hidden="true" />
+                  事件
+                  {events.length > 0 ? (
+                    <span className={styles.eventCount}>{events.length}</span>
+                  ) : null}
+                </button>
               </div>
             </div>
             <p className={styles.meta}>
@@ -247,11 +414,31 @@ function CalendarBoard(): React.ReactNode {
           {[0, 1, 2, 3, 4, 5].map((row) => (
             <div key={row} className={styles.row} role="row">
               {month.cells.slice(row * 7, row * 7 + 7).map((cell) => (
-                <DayCell key={cell.date} cell={cell} />
+                <DayCell
+                  key={cell.date}
+                  cell={cell}
+                  events={eventsByDate.get(cell.date) ?? []}
+                  onAddEvent={openAddEvent}
+                  onEditEvent={openEditEvent}
+                  onManageEvents={openManager}
+                />
               ))}
             </div>
           ))}
         </div>
+
+        {eventsError ? (
+          <div className={styles.eventsAlert} role="alert">
+            <span>事件加载失败：{eventsError}</span>
+            <button
+              type="button"
+              className={styles.eventsRetry}
+              disabled={eventsLoading}
+              onClick={() => void loadEvents()}>
+              {eventsLoading ? '重试中…' : '重试'}
+            </button>
+          </div>
+        ) : null}
 
         <footer className={styles.footer}>
           <div className={styles.legend}>
@@ -273,11 +460,34 @@ function CalendarBoard(): React.ReactNode {
             </span>
           </div>
           <div className={styles.footerRight}>
-            <span className={styles.hint}>← → 切换月份 · T 回到今天</span>
+            <span className={styles.hint}>← → 切换月份 · T 回到今天 · 右键日期添加事件</span>
             <span className={styles.source}>节假日与农历数据：chinese-days</span>
           </div>
         </footer>
       </div>
+      <EventEditorDialog
+        open={editor !== null}
+        date={editor?.date ?? today}
+        event={editor?.event ?? null}
+        onClose={() => setEditor(null)}
+        onSave={saveEvent}
+        onDelete={deleteEvent}
+      />
+      <EventManagerDialog
+        open={managerOpen}
+        events={events}
+        today={today}
+        onClose={() => setManagerOpen(false)}
+        onEdit={(event) => {
+          setManagerOpen(false);
+          setEditor({date: event.date, event});
+        }}
+        onDelete={deleteEvent}
+        onAdd={() => {
+          setManagerOpen(false);
+          setEditor({date: today, event: null});
+        }}
+      />
     </main>
   );
 }
