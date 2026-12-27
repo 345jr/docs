@@ -24,7 +24,6 @@ import type {CalendarCell} from '../utils/calendarBoard';
 import {fetchCalendarEvents, saveCalendarEvents} from '../utils/calendarEventsClient';
 import {createEventId, emptyCalendarEventData, resolveCalendarEvents} from '../utils/calendarEvents';
 import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../utils/calendarEvents';
-import EventEditorDialog from '../components/calendar/EventEditorDialog';
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
 import EventPresetPickerDialog from '../components/calendar/EventPresetPickerDialog';
 import {EventIcon} from '../components/calendar/EventIcon';
@@ -264,12 +263,11 @@ function CalendarBoard(): React.ReactNode {
   const [eventData, setEventData] = useState<CalendarEventData>(() => emptyCalendarEventData());
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventsLoading, setEventsLoading] = useState(true);
-  const [editor, setEditor] = useState<{
-    preset: CalendarEventPreset | null;
+  const [manager, setManager] = useState<{
+    initialCreate: boolean;
     assignDate: string | null;
   } | null>(null);
   const [pickerDate, setPickerDate] = useState<string | null>(null);
-  const [managerOpen, setManagerOpen] = useState(false);
 
   const loadEvents = useCallback(async () => {
     setEventsLoading(true);
@@ -307,29 +305,17 @@ function CalendarBoard(): React.ReactNode {
     return map;
   }, [eventData.assignments]);
 
-  const datesByPreset = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const item of eventData.assignments) {
-      const list = map.get(item.presetId);
-      if (list) list.push(item.date);
-      else map.set(item.presetId, [item.date]);
-    }
-    for (const list of map.values()) list.sort((a, b) => a.localeCompare(b));
-    return map;
-  }, [eventData.assignments]);
-
   const commitEventData = useCallback(async (next: CalendarEventData) => {
     setEventData(await saveCalendarEvents(next));
   }, []);
 
   const savePreset = useCallback(
-    async (preset: CalendarEventPreset) => {
+    async (preset: CalendarEventPreset, assignDate: string | null = null) => {
       const exists = eventData.presets.some((item) => item.id === preset.id);
       const presets = exists
         ? eventData.presets.map((item) => (item.id === preset.id ? preset : item))
         : [...eventData.presets, preset];
       let assignments = eventData.assignments;
-      const assignDate = editor?.assignDate;
       if (
         !exists &&
         assignDate &&
@@ -339,7 +325,7 @@ function CalendarBoard(): React.ReactNode {
       }
       await commitEventData({presets, assignments});
     },
-    [commitEventData, editor?.assignDate, eventData],
+    [commitEventData, eventData],
   );
 
   const deletePreset = useCallback(
@@ -388,7 +374,10 @@ function CalendarBoard(): React.ReactNode {
 
   const openPicker = useCallback((date: string) => setPickerDate(date), []);
 
-  const openManager = useCallback(() => setManagerOpen(true), []);
+  const openManager = useCallback(
+    () => setManager({initialCreate: false, assignDate: null}),
+    [],
+  );
 
   const shiftMonth = useCallback((delta: number) => {
     setView((current) => {
@@ -572,37 +561,23 @@ function CalendarBoard(): React.ReactNode {
         }
         onManage={() => {
           setPickerDate(null);
-          setManagerOpen(true);
+          setManager({initialCreate: false, assignDate: null});
         }}
         onCreate={() => {
           const date = pickerDate;
           setPickerDate(null);
-          setEditor({preset: null, assignDate: date});
+          setManager({initialCreate: true, assignDate: date});
         }}
-      />
-      <EventEditorDialog
-        open={editor !== null}
-        preset={editor?.preset ?? null}
-        usageCount={editor?.preset ? (usageByPreset.get(editor.preset.id) ?? 0) : 0}
-        onClose={() => setEditor(null)}
-        onSave={savePreset}
-        onDelete={deletePreset}
       />
       <EventManagerDialog
-        open={managerOpen}
+        open={manager !== null}
         presets={eventData.presets}
         usageByPreset={usageByPreset}
-        datesByPreset={datesByPreset}
-        onClose={() => setManagerOpen(false)}
-        onEdit={(preset) => {
-          setManagerOpen(false);
-          setEditor({preset, assignDate: null});
-        }}
+        initialCreate={manager?.initialCreate ?? false}
+        assignDate={manager?.assignDate ?? null}
+        onClose={() => setManager(null)}
+        onSave={savePreset}
         onDelete={deletePreset}
-        onAdd={() => {
-          setManagerOpen(false);
-          setEditor({preset: null, assignDate: null});
-        }}
       />
     </main>
   );

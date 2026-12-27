@@ -46,13 +46,6 @@
   width: min(94vw, 480px);
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
 .head {
   display: flex;
   align-items: flex-start;
@@ -133,15 +126,6 @@
   font-size: 0.82rem;
   line-height: 1.5;
   color: var(--ifm-color-emphasis-600);
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-  padding: 16px 24px 20px;
-  overflow-y: auto;
 }
 
 .field {
@@ -536,13 +520,6 @@
   outline-offset: 2px;
 }
 
-.managerBody {
-  min-height: 0;
-  flex: 1;
-  padding: 20px 24px 24px;
-  overflow-y: auto;
-}
-
 .managerLayout {
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
@@ -646,123 +623,36 @@
   overflow-y: auto;
 }
 
-.detailHero {
+.editorForm {
   display: flex;
-  align-items: flex-start;
+  flex: 1;
+  flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
-.detailIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--ifm-color-primary) 11%, transparent);
+.editorEyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   color: var(--ifm-color-primary);
 }
 
-.detailHead {
-  min-width: 0;
-  padding-top: 1px;
-}
-
-.detailTitle {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.detailText {
-  margin: 4px 0 0;
-  font-size: 0.85rem;
-  line-height: 1.55;
-  color: var(--ifm-color-emphasis-700);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.detailSection {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--dl-line);
-}
-
-.detailLabel {
-  margin: 0;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--ifm-color-emphasis-500);
-}
-
-.dateChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 112px;
-  overflow-y: auto;
-}
-
-.dateChip {
-  padding: 3px 9px;
-  border: 1px solid var(--dl-line);
-  border-radius: 999px;
-  background: var(--ifm-background-color);
-  color: var(--ifm-color-emphasis-700);
-  font-size: 0.76rem;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.detailEmpty {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--ifm-color-emphasis-500);
-}
-
-.detailActions {
+.editorActions {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 2px;
 }
 
-.editButton {
-  display: inline-flex;
+.editorActionsRight {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--dl-line-strong);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ifm-font-color-base);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.editButton:hover {
-  border-color: var(--ifm-color-emphasis-400);
-  background: var(--ifm-color-emphasis-100);
-}
-
-.editButton:focus-visible {
-  outline: 2px solid var(--ifm-color-primary);
-  outline-offset: 2px;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .detailHint {
@@ -1122,15 +1012,6 @@
     margin: 5px 18px 0;
   }
 
-  .body {
-    padding: 14px 18px 16px;
-    gap: 14px;
-  }
-
-  .managerBody {
-    padding: 16px 18px 18px;
-  }
-
   .pickerBody {
     padding: 10px 18px 14px;
   }
@@ -1141,6 +1022,7 @@
 
   .managerLayout {
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
     min-height: 0;
     overflow-y: auto;
   }
@@ -1152,26 +1034,13 @@
   }
 
   .sidebarList {
-    max-height: 160px;
+    flex: none;
+    overflow-y: visible;
   }
 
   .detailPane {
     padding: 16px 18px 18px;
     overflow-y: visible;
-  }
-
-  .detailHero {
-    gap: 12px;
-  }
-
-  .detailIcon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-  }
-
-  .detailTitle {
-    font-size: 1rem;
   }
 
   .detailHint {
