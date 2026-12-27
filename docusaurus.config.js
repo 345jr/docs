@@ -89,7 +89,14 @@ const config = {
         },
         blog: false,
         sitemap: {
-          ignorePatterns: ['/private', '/private/**', '/whiteboard', '/whiteboard/**'],
+          ignorePatterns: [
+            '/private',
+            '/private/**',
+            '/whiteboard',
+            '/whiteboard/**',
+            '/calendar',
+            '/calendar/**',
+          ],
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -140,6 +147,12 @@ const config = {
             to: '/whiteboard',
             position: 'left',
             label: '白板',
+          },
+          {
+            type: 'custom-sectionLink',
+            to: '/calendar',
+            position: 'left',
+            label: '日历板',
           },
           {
             type: 'custom-themePicker',

@@ -9,8 +9,9 @@ Docusaurus 3.10.2（classic 主题）+ React 19，纯静态站点；私有页面
 - `/private`：私有文档，存在 1 号机 `data/private-docs/`，不进 Git、不触发构建。
 - `/editor`：在线编辑，Tiptap 富文本改 1 号机的 docs 仓库，保存 = 写文件 + commit + push，自动走下面的上线链路。
 - `/whiteboard`：私有白板，Excalidraw 0.18.1（版本锁死）。存在 1 号机 `data/private-boards/<板名>/`：`board.excalidraw`（人看）、`agent.md`（Agent 看的派生视图）、`.meta.json`（创建时间）；图片走 R2。移动端只读。
+- `/calendar`：私有日历板，按月显示日期、农历、节气与法定节假日/调休，今天高亮；数据来自 `chinese-days`。
 
-三个私有页面共用 `STEWARD_DOCS_EDITOR_KEY`：`POST /docs-api/docs-editor/unlock` 换 24 小时 httpOnly `docs_session` Cookie。
+四个私有页面共用 `STEWARD_DOCS_EDITOR_KEY`：`POST /docs-api/docs-editor/unlock` 换 24 小时 httpOnly `docs_session` Cookie。
 前端接口统一走 `https://api.lopop.top/docs-api/*`；Agent 和脚本也可以走 `https://docs.lopop.top/editor/api/*`。两条路最终都由 nginx 转给 1 号机的 steward（Go，`127.0.0.1:9092`）。
 
 ## 本地开发
@@ -51,7 +52,7 @@ npm run build
 
 ```
 docs/                  公开文章
-src/pages/             首页 + /private + /editor + /whiteboard
+src/pages/             首页 + /private + /editor + /whiteboard + /calendar
 src/components/        board（白板侧栏/属性弹窗等）、FontPicker、ThemePicker、首页主题组件
 src/utils/             privateClient、boardClient、boardScene、boardPatch、boardListSync 等
 src/home-themes/       首页主题注册表，每个主题一个自包含目录
