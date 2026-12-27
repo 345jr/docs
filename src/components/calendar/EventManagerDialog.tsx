@@ -2,23 +2,17 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Dialog} from '@base-ui/react/dialog';
 import {MotionConfig, motion} from 'motion/react';
 import clsx from 'clsx';
-import {CalendarPlus, Pencil, Plus, Trash2, X} from 'lucide-react';
-import {WEEKDAY_LABELS} from '../../utils/calendarBoard';
-import {
-  eventMonthDayLabel,
-  groupEventsByDate,
-  weekdayIndex,
-} from '../../utils/calendarEvents';
-import type {CalendarEvent} from '../../utils/calendarEvents';
+import {CalendarPlus, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
+import type {CalendarEventPreset} from '../../utils/calendarEvents';
 import {EventIcon} from './EventIcon';
 import styles from './calendarDialogs.module.css';
 
 type Props = {
   open: boolean;
-  events: CalendarEvent[];
-  today: string;
+  presets: CalendarEventPreset[];
+  usageByPreset: Map<string, number>;
   onClose: () => void;
-  onEdit: (event: CalendarEvent) => void;
+  onEdit: (preset: CalendarEventPreset) => void;
   onDelete: (id: string) => Promise<void>;
   onAdd: () => void;
 };
@@ -29,37 +23,46 @@ function errorText(error: unknown): string {
 
 export default function EventManagerDialog({
   open,
-  events,
-  today,
+  presets,
+  usageByPreset,
   onClose,
   onEdit,
   onDelete,
   onAdd,
 }: Props): React.ReactNode {
+  const [query, setQuery] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setQuery('');
     setPendingDeleteId(null);
     setDeletingId(null);
     setError(null);
   }, [open]);
 
-  const groups = useMemo(() => groupEventsByDate(events), [events]);
+  const filtered = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return presets;
+    return presets.filter(
+      (preset) =>
+        preset.title.toLowerCase().includes(keyword) || preset.text.toLowerCase().includes(keyword),
+    );
+  }, [presets, query]);
 
-  const handleDelete = async (event: CalendarEvent) => {
+  const handleDelete = async (preset: CalendarEventPreset) => {
     if (deletingId) return;
-    if (pendingDeleteId !== event.id) {
-      setPendingDeleteId(event.id);
+    if (pendingDeleteId !== preset.id) {
+      setPendingDeleteId(preset.id);
       setError(null);
       return;
     }
-    setDeletingId(event.id);
+    setDeletingId(preset.id);
     setError(null);
     try {
-      await onDelete(event.id);
+      await onDelete(preset.id);
       setPendingDeleteId(null);
     } catch (deleteError) {
       setError(`删除失败：${errorText(deleteError)}`);
@@ -127,8 +130,8 @@ export default function EventManagerDialog({
               <div className={styles.headText}>
                 <p className={styles.eyebrow}>日历事件</p>
                 <Dialog.Title className={styles.title}>
-                  管理事件
-                  <span className={styles.titleSub}>{events.length} 个</span>
+                  事件库
+                  <span className={styles.titleSub}>{presets.length} 个</span>
                 </Dialog.Title>
               </div>
               <Dialog.Close className={styles.closeButton} aria-label="关闭" title="关闭（Esc）">
@@ -136,82 +139,87 @@ export default function EventManagerDialog({
               </Dialog.Close>
             </div>
             <Dialog.Description className={styles.description}>
-              点击事件可以编辑，也可以在日历里右键任意日期添加事件。
+              预先创建常用事件，在日历里右键任意日期就能选用。
             </Dialog.Description>
 
             <div className={styles.managerBody}>
-              {groups.length === 0 ? (
+              {presets.length === 0 ? (
                 <div className={styles.empty}>
                   <span className={styles.emptyIcon}>
                     <CalendarPlus size={26} aria-hidden="true" />
                   </span>
-                  <p className={styles.emptyTitle}>还没有事件</p>
-                  <p className={styles.emptyText}>在日历里右键任意日期，给那天留一句提醒。</p>
+                  <p className={styles.emptyTitle}>事件库还是空的</p>
+                  <p className={styles.emptyText}>先创建一些常用事件，之后在日历里右键日期选用。</p>
                 </div>
               ) : (
-                <div className={styles.eventList}>
-                  {groups.map((group) => {
-                    const isToday = group.date === today;
-                    return (
-                      <section key={group.date} className={styles.eventGroup}>
-                        <h3 className={styles.dateHeading}>
-                          <span>
-                            {eventMonthDayLabel(group.date)} · {WEEKDAY_LABELS[weekdayIndex(group.date)]}
-                          </span>
-                          {isToday ? <span className={styles.todayTag}>今天</span> : null}
-                        </h3>
-                        <ul className={styles.eventRows}>
-                          {group.events.map((event) => {
-                            const pending = pendingDeleteId === event.id;
-                            const deleting = deletingId === event.id;
-                            return (
-                              <li key={event.id} className={styles.eventRow}>
-                                <button
-                                  type="button"
-                                  className={styles.eventRowMain}
-                                  onClick={() => onEdit(event)}
-                                  title="编辑事件">
-                                  <span className={styles.eventRowIcon}>
-                                    <EventIcon name={event.icon} size={19} />
-                                  </span>
-                                  <span className={styles.eventRowText}>
-                                    <span className={styles.eventRowTitle}>{event.title}</span>
-                                    {event.text ? (
-                                      <span className={styles.eventRowNote}>{event.text}</span>
-                                    ) : null}
-                                  </span>
-                                  <Pencil
-                                    size={14}
-                                    className={styles.eventRowEdit}
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={clsx(
-                                    styles.rowActionButton,
-                                    pending && styles.rowActionConfirm,
-                                  )}
-                                  aria-label={
-                                    pending ? `确认删除 ${event.title}` : `删除 ${event.title}`
-                                  }
-                                  title={pending ? '再点一次确认删除' : '删除事件'}
-                                  disabled={deleting}
-                                  onClick={() => handleDelete(event)}>
-                                  {pending ? (
-                                    '确认删除'
-                                  ) : (
-                                    <Trash2 size={15} aria-hidden="true" />
-                                  )}
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </section>
-                    );
-                  })}
-                </div>
+                <>
+                  <div className={styles.listSearch}>
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={query}
+                      placeholder="搜索事件库"
+                      aria-label="搜索事件库"
+                      onChange={(changeEvent) => setQuery(changeEvent.target.value)}
+                    />
+                  </div>
+                  {filtered.length === 0 ? (
+                    <p className={styles.pickerEmpty}>没有匹配的事件，换个词试试</p>
+                  ) : (
+                    <ul className={styles.eventRows}>
+                      {filtered.map((preset) => {
+                        const pending = pendingDeleteId === preset.id;
+                        const deleting = deletingId === preset.id;
+                        const usage = usageByPreset.get(preset.id) ?? 0;
+                        return (
+                          <li key={preset.id} className={styles.eventRow}>
+                            <button
+                              type="button"
+                              className={styles.eventRowMain}
+                              onClick={() => onEdit(preset)}
+                              title="编辑事件">
+                              <span className={styles.eventRowIcon}>
+                                <EventIcon name={preset.icon} size={19} />
+                              </span>
+                              <span className={styles.eventRowText}>
+                                <span className={styles.eventRowTitle}>{preset.title}</span>
+                                {preset.text ? (
+                                  <span className={styles.eventRowNote}>{preset.text}</span>
+                                ) : null}
+                              </span>
+                              <span className={styles.usageTag}>
+                                {usage > 0 ? `已安排 ${usage} 天` : '未安排'}
+                              </span>
+                              <Pencil
+                                size={14}
+                                className={styles.eventRowEdit}
+                                aria-hidden="true"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className={clsx(
+                                styles.rowActionButton,
+                                pending && styles.rowActionConfirm,
+                              )}
+                              aria-label={
+                                pending ? `确认删除 ${preset.title}` : `删除 ${preset.title}`
+                              }
+                              title={pending ? '再点一次确认删除' : '删除事件'}
+                              disabled={deleting}
+                              onClick={() => handleDelete(preset)}>
+                              {pending ? (
+                                '确认删除'
+                              ) : (
+                                <Trash2 size={15} aria-hidden="true" />
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
               )}
             </div>
 
@@ -222,12 +230,12 @@ export default function EventManagerDialog({
             ) : null}
 
             <div className={styles.footer}>
-              <span className={styles.footerNote}>在日历里右键任意日期可添加事件</span>
+              <span className={styles.footerNote}>右键日历中的日期可选用事件</span>
               <div className={styles.footerActions}>
                 <Dialog.Close className={styles.cancelButton}>关闭</Dialog.Close>
                 <button type="button" className={styles.primaryButton} onClick={onAdd}>
                   <Plus size={16} aria-hidden="true" />
-                  添加事件
+                  新建事件
                 </button>
               </div>
             </div>

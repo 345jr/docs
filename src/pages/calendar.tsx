@@ -1,7 +1,14 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
-import {ChevronLeft, ChevronRight, ListChecks, Plus, Settings2} from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleMinus,
+  ListChecks,
+  Plus,
+  Settings2,
+} from 'lucide-react';
 import {ContextMenu} from '@base-ui/react/context-menu';
 import toast, {Toaster} from 'react-hot-toast';
 import LoginForm from '../components/LoginForm';
@@ -15,9 +22,11 @@ import {
 } from '../utils/calendarBoard';
 import type {CalendarCell} from '../utils/calendarBoard';
 import {fetchCalendarEvents, saveCalendarEvents} from '../utils/calendarEventsClient';
-import type {CalendarEvent} from '../utils/calendarEvents';
+import {createEventId, emptyCalendarEventData, resolveCalendarEvents} from '../utils/calendarEvents';
+import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../utils/calendarEvents';
 import EventEditorDialog from '../components/calendar/EventEditorDialog';
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
+import EventPresetPickerDialog from '../components/calendar/EventPresetPickerDialog';
 import {EventIcon} from '../components/calendar/EventIcon';
 import styles from './calendar.module.css';
 import dialogStyles from '../components/calendar/calendarDialogs.module.css';
@@ -42,7 +51,7 @@ type DayCellProps = {
   cell: CalendarCell;
   events: CalendarEvent[];
   onAddEvent: (date: string) => void;
-  onEditEvent: (event: CalendarEvent) => void;
+  onRemoveEvent: (event: CalendarEvent) => void;
   onManageEvents: () => void;
 };
 
@@ -50,7 +59,7 @@ function DayCell({
   cell,
   events,
   onAddEvent,
-  onEditEvent,
+  onRemoveEvent,
   onManageEvents,
 }: DayCellProps): React.ReactNode {
   const description = [
@@ -97,7 +106,7 @@ function DayCell({
               type="button"
               className={styles.eventChip}
               title={firstEvent.text ? `${firstEvent.title} · ${firstEvent.text}` : firstEvent.title}
-              onClick={() => onEditEvent(firstEvent)}>
+              onClick={() => onAddEvent(cell.date)}>
               <span className={styles.eventChipIcon}>
                 <EventIcon name={firstEvent.icon} size={12} />
               </span>
@@ -142,20 +151,34 @@ function DayCell({
               {events.length > 0 ? (
                 <>
                   <ContextMenu.Separator className={dialogStyles.dayMenuSeparator} />
-                  {events.map((item) => (
-                    <ContextMenu.Item
-                      key={item.id}
-                      className={dialogStyles.dayMenuItem}
-                      onClick={() => onEditEvent(item)}>
+                  <ContextMenu.SubmenuRoot>
+                    <ContextMenu.SubmenuTrigger className={dialogStyles.dayMenuItem}>
                       <span className={dialogStyles.dayMenuIcon}>
-                        <EventIcon name={item.icon} size={16} />
+                        <CircleMinus size={16} aria-hidden="true" />
                       </span>
-                      <span className={dialogStyles.dayMenuText}>{item.title}</span>
-                      {item.text ? (
-                        <span className={dialogStyles.dayMenuSub}>{item.text}</span>
-                      ) : null}
-                    </ContextMenu.Item>
-                  ))}
+                      <span className={dialogStyles.dayMenuText}>移除事件</span>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </ContextMenu.SubmenuTrigger>
+                    <ContextMenu.Portal>
+                      <ContextMenu.Positioner
+                        className={dialogStyles.dayMenuPositioner}
+                        sideOffset={4}>
+                        <ContextMenu.Popup className={dialogStyles.dayMenu}>
+                          {events.map((item) => (
+                            <ContextMenu.Item
+                              key={item.id}
+                              className={dialogStyles.dayMenuItem}
+                              onClick={() => onRemoveEvent(item)}>
+                              <span className={dialogStyles.dayMenuIcon}>
+                                <EventIcon name={item.icon} size={16} />
+                              </span>
+                              <span className={dialogStyles.dayMenuText}>{item.title}</span>
+                            </ContextMenu.Item>
+                          ))}
+                        </ContextMenu.Popup>
+                      </ContextMenu.Positioner>
+                    </ContextMenu.Portal>
+                  </ContextMenu.SubmenuRoot>
                 </>
               ) : null}
               <ContextMenu.Separator className={dialogStyles.dayMenuSeparator} />
@@ -163,7 +186,7 @@ function DayCell({
                 <span className={dialogStyles.dayMenuIcon}>
                   <Settings2 size={16} aria-hidden="true" />
                 </span>
-                <span className={dialogStyles.dayMenuText}>管理事件</span>
+                <span className={dialogStyles.dayMenuText}>管理事件库</span>
               </ContextMenu.Item>
             </ContextMenu.Group>
           </ContextMenu.Popup>
@@ -238,16 +261,20 @@ function CalendarBoard(): React.ReactNode {
 
   const month = useMemo(() => buildMonth(view.year, view.month, today), [view, today]);
 
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventData, setEventData] = useState<CalendarEventData>(() => emptyCalendarEventData());
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventsLoading, setEventsLoading] = useState(true);
-  const [editor, setEditor] = useState<{date: string; event: CalendarEvent | null} | null>(null);
+  const [editor, setEditor] = useState<{
+    preset: CalendarEventPreset | null;
+    assignDate: string | null;
+  } | null>(null);
+  const [pickerDate, setPickerDate] = useState<string | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
 
   const loadEvents = useCallback(async () => {
     setEventsLoading(true);
     try {
-      setEvents(await fetchCalendarEvents());
+      setEventData(await fetchCalendarEvents());
       setEventsError(null);
     } catch (error) {
       setEventsError(error instanceof Error ? error.message : String(error));
@@ -260,6 +287,8 @@ function CalendarBoard(): React.ReactNode {
     void loadEvents();
   }, [loadEvents]);
 
+  const events = useMemo(() => resolveCalendarEvents(eventData), [eventData]);
+
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
     for (const item of events) {
@@ -270,31 +299,83 @@ function CalendarBoard(): React.ReactNode {
     return map;
   }, [events]);
 
-  const saveEvent = useCallback(
-    async (next: CalendarEvent) => {
-      const exists = events.some((item) => item.id === next.id);
-      const candidate = exists
-        ? events.map((item) => (item.id === next.id ? next : item))
-        : [...events, next];
-      setEvents(await saveCalendarEvents(candidate));
+  const usageByPreset = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of eventData.assignments) {
+      map.set(item.presetId, (map.get(item.presetId) ?? 0) + 1);
+    }
+    return map;
+  }, [eventData.assignments]);
+
+  const commitEventData = useCallback(async (next: CalendarEventData) => {
+    setEventData(await saveCalendarEvents(next));
+  }, []);
+
+  const savePreset = useCallback(
+    async (preset: CalendarEventPreset) => {
+      const exists = eventData.presets.some((item) => item.id === preset.id);
+      const presets = exists
+        ? eventData.presets.map((item) => (item.id === preset.id ? preset : item))
+        : [...eventData.presets, preset];
+      let assignments = eventData.assignments;
+      const assignDate = editor?.assignDate;
+      if (
+        !exists &&
+        assignDate &&
+        !assignments.some((item) => item.date === assignDate && item.presetId === preset.id)
+      ) {
+        assignments = [...assignments, {id: createEventId(), date: assignDate, presetId: preset.id}];
+      }
+      await commitEventData({presets, assignments});
     },
-    [events],
+    [commitEventData, editor?.assignDate, eventData],
   );
 
-  const deleteEvent = useCallback(
+  const deletePreset = useCallback(
     async (id: string) => {
-      setEvents(await saveCalendarEvents(events.filter((item) => item.id !== id)));
+      await commitEventData({
+        presets: eventData.presets.filter((item) => item.id !== id),
+        assignments: eventData.assignments.filter((item) => item.presetId !== id),
+      });
     },
-    [events],
+    [commitEventData, eventData],
   );
 
-  const openAddEvent = useCallback((date: string) => {
-    setEditor({date, event: null});
-  }, []);
+  const assignPreset = useCallback(
+    async (date: string, presetId: string) => {
+      if (
+        eventData.assignments.some((item) => item.date === date && item.presetId === presetId)
+      ) {
+        return;
+      }
+      await commitEventData({
+        ...eventData,
+        assignments: [...eventData.assignments, {id: createEventId(), date, presetId}],
+      });
+    },
+    [commitEventData, eventData],
+  );
 
-  const openEditEvent = useCallback((event: CalendarEvent) => {
-    setEditor({date: event.date, event});
-  }, []);
+  const removeAssignment = useCallback(
+    async (id: string) => {
+      await commitEventData({
+        ...eventData,
+        assignments: eventData.assignments.filter((item) => item.id !== id),
+      });
+    },
+    [commitEventData, eventData],
+  );
+
+  const handleRemoveEvent = useCallback(
+    (event: CalendarEvent) => {
+      void removeAssignment(event.id).catch((error) => {
+        toast.error(`移除失败：${error instanceof Error ? error.message : String(error)}`);
+      });
+    },
+    [removeAssignment],
+  );
+
+  const openPicker = useCallback((date: string) => setPickerDate(date), []);
 
   const openManager = useCallback(() => setManagerOpen(true), []);
 
@@ -373,12 +454,16 @@ function CalendarBoard(): React.ReactNode {
                   type="button"
                   className={styles.eventsButton}
                   onClick={openManager}
-                  title="管理事件"
-                  aria-label={events.length > 0 ? `管理事件，共 ${events.length} 个` : '管理事件'}>
+                  title="管理事件库"
+                  aria-label={
+                    eventData.presets.length > 0
+                      ? `管理事件库，共 ${eventData.presets.length} 个`
+                      : '管理事件库'
+                  }>
                   <ListChecks size={16} aria-hidden="true" />
-                  事件
-                  {events.length > 0 ? (
-                    <span className={styles.eventCount}>{events.length}</span>
+                  事件库
+                  {eventData.presets.length > 0 ? (
+                    <span className={styles.eventCount}>{eventData.presets.length}</span>
                   ) : null}
                 </button>
               </div>
@@ -418,8 +503,8 @@ function CalendarBoard(): React.ReactNode {
                   key={cell.date}
                   cell={cell}
                   events={eventsByDate.get(cell.date) ?? []}
-                  onAddEvent={openAddEvent}
-                  onEditEvent={openEditEvent}
+                  onAddEvent={openPicker}
+                  onRemoveEvent={handleRemoveEvent}
                   onManageEvents={openManager}
                 />
               ))}
@@ -465,27 +550,46 @@ function CalendarBoard(): React.ReactNode {
           </div>
         </footer>
       </div>
+      <EventPresetPickerDialog
+        open={pickerDate !== null}
+        date={pickerDate ?? today}
+        presets={eventData.presets}
+        assignedPresetIds={(eventsByDate.get(pickerDate ?? '') ?? []).map((item) => item.presetId)}
+        onClose={() => setPickerDate(null)}
+        onPick={(presetId) =>
+          pickerDate ? assignPreset(pickerDate, presetId) : Promise.resolve()
+        }
+        onManage={() => {
+          setPickerDate(null);
+          setManagerOpen(true);
+        }}
+        onCreate={() => {
+          const date = pickerDate;
+          setPickerDate(null);
+          setEditor({preset: null, assignDate: date});
+        }}
+      />
       <EventEditorDialog
         open={editor !== null}
-        date={editor?.date ?? today}
-        event={editor?.event ?? null}
+        preset={editor?.preset ?? null}
+        usageCount={editor?.preset ? (usageByPreset.get(editor.preset.id) ?? 0) : 0}
         onClose={() => setEditor(null)}
-        onSave={saveEvent}
-        onDelete={deleteEvent}
+        onSave={savePreset}
+        onDelete={deletePreset}
       />
       <EventManagerDialog
         open={managerOpen}
-        events={events}
-        today={today}
+        presets={eventData.presets}
+        usageByPreset={usageByPreset}
         onClose={() => setManagerOpen(false)}
-        onEdit={(event) => {
+        onEdit={(preset) => {
           setManagerOpen(false);
-          setEditor({date: event.date, event});
+          setEditor({preset, assignDate: null});
         }}
-        onDelete={deleteEvent}
+        onDelete={deletePreset}
         onAdd={() => {
           setManagerOpen(false);
-          setEditor({date: today, event: null});
+          setEditor({preset: null, assignDate: null});
         }}
       />
     </main>

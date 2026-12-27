@@ -3,26 +3,23 @@ import {Dialog} from '@base-ui/react/dialog';
 import {MotionConfig, motion} from 'motion/react';
 import clsx from 'clsx';
 import {CalendarDays, Search, Trash2, X} from 'lucide-react';
-import {WEEKDAY_LABELS} from '../../utils/calendarBoard';
 import {
   DEFAULT_EVENT_ICON,
   EVENT_TEXT_MAX,
   EVENT_TITLE_MAX,
   createEventId,
-  eventDateLabel,
-  weekdayIndex,
 } from '../../utils/calendarEvents';
-import type {CalendarEvent} from '../../utils/calendarEvents';
+import type {CalendarEventPreset} from '../../utils/calendarEvents';
 import {EVENT_ICONS, findEventIcon} from './eventIcons';
 import {EventIcon} from './EventIcon';
 import styles from './calendarDialogs.module.css';
 
 type Props = {
   open: boolean;
-  date: string;
-  event: CalendarEvent | null;
+  preset: CalendarEventPreset | null;
+  usageCount: number;
   onClose: () => void;
-  onSave: (event: CalendarEvent) => Promise<void>;
+  onSave: (preset: CalendarEventPreset) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 };
 
@@ -32,8 +29,8 @@ function errorText(error: unknown): string {
 
 export default function EventEditorDialog({
   open,
-  date,
-  event,
+  preset,
+  usageCount,
   onClose,
   onSave,
   onDelete,
@@ -52,15 +49,15 @@ export default function EventEditorDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTitle(event?.title ?? '');
-    setText(event?.text ?? '');
-    setIcon(event?.icon ?? DEFAULT_EVENT_ICON);
+    setTitle(preset?.title ?? '');
+    setText(preset?.text ?? '');
+    setIcon(preset?.icon ?? DEFAULT_EVENT_ICON);
     setQuery('');
     setPickerOpen(false);
     setError(null);
     setSaving(false);
     setConfirmDelete(false);
-  }, [open, date, event]);
+  }, [open, preset]);
 
   const filteredIcons = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -71,7 +68,6 @@ export default function EventEditorDialog({
   }, [query]);
 
   const selectedIcon = findEventIcon(icon);
-  const weekday = WEEKDAY_LABELS[weekdayIndex(date)] ?? '';
 
   const handleSubmit = async (submitEvent: React.FormEvent<HTMLFormElement>) => {
     submitEvent.preventDefault();
@@ -94,8 +90,7 @@ export default function EventEditorDialog({
     setError(null);
     try {
       await onSave({
-        id: event?.id ?? createEventId(),
-        date,
+        id: preset?.id ?? createEventId(),
         title: nextTitle,
         text: nextText,
         icon,
@@ -109,7 +104,7 @@ export default function EventEditorDialog({
   };
 
   const handleDelete = async () => {
-    if (!event || saving) return;
+    if (!preset || saving) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
@@ -117,7 +112,7 @@ export default function EventEditorDialog({
     setSaving(true);
     setError(null);
     try {
-      await onDelete(event.id);
+      await onDelete(preset.id);
       onClose();
     } catch (deleteError) {
       setError(`删除失败：${errorText(deleteError)}`);
@@ -185,10 +180,9 @@ export default function EventEditorDialog({
             <form className={styles.form} onSubmit={handleSubmit}>
               <div className={styles.head}>
                 <div className={styles.headText}>
-                  <p className={styles.eyebrow}>{event ? '编辑事件' : '新建事件'}</p>
+                  <p className={styles.eyebrow}>事件库</p>
                   <Dialog.Title className={styles.title}>
-                    {eventDateLabel(date)}
-                    <span className={styles.titleSub}>{weekday}</span>
+                    {preset ? '编辑事件' : '新建事件'}
                   </Dialog.Title>
                 </div>
                 <Dialog.Close className={styles.closeButton} aria-label="关闭" title="关闭（Esc）">
@@ -196,7 +190,7 @@ export default function EventEditorDialog({
                 </Dialog.Close>
               </div>
               <Dialog.Description className={styles.description}>
-                给这一天留个提醒，写一句短短的话就好。
+                预先创建常用事件，右键日期时就能快速选用。
               </Dialog.Description>
 
               <div className={styles.body}>
@@ -317,7 +311,7 @@ export default function EventEditorDialog({
               </div>
 
               <div className={styles.footer}>
-                {event ? (
+                {preset ? (
                   <button
                     type="button"
                     className={clsx(styles.deleteButton, confirmDelete && styles.deleteConfirm)}
@@ -326,10 +320,20 @@ export default function EventEditorDialog({
                     <Trash2 size={15} aria-hidden="true" />
                     {confirmDelete ? '再点一次确认删除' : '删除事件'}
                   </button>
+                ) : null}
+                {confirmDelete && usageCount > 0 ? (
+                  <span className={clsx(styles.footerNote, styles.footerNoteWarn)}>
+                    删除后，已安排的 {usageCount} 个日期也会移除这条事件
+                  </span>
+                ) : preset ? (
+                  <span className={styles.footerNote}>
+                    <CalendarDays size={14} aria-hidden="true" />
+                    {usageCount > 0 ? `已安排 ${usageCount} 天` : '还没有安排到日期'}
+                  </span>
                 ) : (
                   <span className={styles.footerNote}>
                     <CalendarDays size={14} aria-hidden="true" />
-                    事件会保存在日历板上
+                    保存后可在日历里右键日期选用
                   </span>
                 )}
                 <div className={styles.footerActions}>

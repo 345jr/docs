@@ -1,7 +1,7 @@
 import {API_ORIGIN} from './apiOrigin';
 import {UNAUTHORIZED_EVENT} from './privateAuth';
-import {normalizeCalendarEvents} from './calendarEvents';
-import type {CalendarEvent} from './calendarEvents';
+import {normalizeCalendarEventData} from './calendarEvents';
+import type {CalendarEventData} from './calendarEvents';
 
 const CALENDAR_EVENTS_API = `${API_ORIGIN}/docs-api/calendar/events`;
 
@@ -16,23 +16,23 @@ function notifyUnauthorized(res: Response): void {
   }
 }
 
-export async function fetchCalendarEvents(): Promise<CalendarEvent[]> {
+export async function fetchCalendarEvents(): Promise<CalendarEventData> {
   const res = await fetch(CALENDAR_EVENTS_API, {credentials: 'include'});
   notifyUnauthorized(res);
   if (!res.ok) throw new Error(await errorMessage(res));
   const data = await res.json();
-  return normalizeCalendarEvents(data?.events);
+  return normalizeCalendarEventData(data);
 }
 
-export async function saveCalendarEvents(events: CalendarEvent[]): Promise<CalendarEvent[]> {
+export async function saveCalendarEvents(data: CalendarEventData): Promise<CalendarEventData> {
   const res = await fetch(CALENDAR_EVENTS_API, {
     method: 'POST',
     credentials: 'include',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({events}),
+    body: JSON.stringify(data),
   });
   notifyUnauthorized(res);
   if (!res.ok) throw new Error(await errorMessage(res));
-  const data = await res.json();
-  return normalizeCalendarEvents(data?.events);
+  const saved = await res.json();
+  return normalizeCalendarEventData(saved);
 }
