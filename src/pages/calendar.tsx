@@ -307,6 +307,17 @@ function CalendarBoard(): React.ReactNode {
     return map;
   }, [eventData.assignments]);
 
+  const datesByPreset = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const item of eventData.assignments) {
+      const list = map.get(item.presetId);
+      if (list) list.push(item.date);
+      else map.set(item.presetId, [item.date]);
+    }
+    for (const list of map.values()) list.sort((a, b) => a.localeCompare(b));
+    return map;
+  }, [eventData.assignments]);
+
   const commitEventData = useCallback(async (next: CalendarEventData) => {
     setEventData(await saveCalendarEvents(next));
   }, []);
@@ -581,6 +592,7 @@ function CalendarBoard(): React.ReactNode {
         open={managerOpen}
         presets={eventData.presets}
         usageByPreset={usageByPreset}
+        datesByPreset={datesByPreset}
         onClose={() => setManagerOpen(false)}
         onEdit={(preset) => {
           setManagerOpen(false);
