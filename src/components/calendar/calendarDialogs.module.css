@@ -155,6 +155,49 @@
   color: var(--ifm-color-emphasis-500);
 }
 
+.colorOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 2px 1px;
+}
+
+.colorOption {
+  --swatch-color: var(--ifm-color-primary);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--ifm-background-surface-color);
+  border-radius: 999px;
+  background: var(--swatch-color);
+  box-shadow: 0 0 0 1px var(--dl-line);
+  color: #ffffff;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.colorOption:hover {
+  transform: scale(1.1);
+}
+
+.colorOption:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.colorOptionActive,
+.colorOptionActive:hover {
+  box-shadow:
+    0 0 0 2px var(--ifm-background-surface-color),
+    0 0 0 4px var(--swatch-color);
+}
+
 .input,
 .textarea {
   width: 100%;
@@ -589,8 +632,8 @@
 }
 
 .presetItemActive .eventRowIcon {
-  background: var(--ifm-color-primary);
-  color: var(--dl-primary-fg);
+  background: var(--event-color, var(--ifm-color-primary));
+  color: #ffffff;
 }
 
 .presetItem .eventRowTitle {
@@ -759,8 +802,8 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--ifm-color-primary) 11%, transparent);
-  color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--event-color, var(--ifm-color-primary)) 14%, transparent);
+  color: color-mix(in srgb, var(--event-color, var(--ifm-color-primary)) 82%, var(--ifm-font-color-base));
 }
 
 .eventRowText {
@@ -861,8 +904,8 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--ifm-color-primary) 11%, transparent);
-  color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--event-color, var(--ifm-color-primary)) 14%, transparent);
+  color: color-mix(in srgb, var(--event-color, var(--ifm-color-primary)) 82%, var(--ifm-font-color-base));
 }
 
 .pickerAction {

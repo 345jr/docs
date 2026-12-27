@@ -4,12 +4,25 @@ export const EVENT_ICON_MAX = 40;
 export const EVENT_PRESETS_MAX = 200;
 export const EVENT_ASSIGNMENTS_MAX = 1000;
 export const DEFAULT_EVENT_ICON = 'sparkles';
+export const DEFAULT_EVENT_COLOR = '#2e8555';
+
+export const EVENT_COLOR_OPTIONS = [
+  {value: '#2e8555', label: '松绿'},
+  {value: '#0e7490', label: '湖蓝'},
+  {value: '#2563eb', label: '靛蓝'},
+  {value: '#7c3aed', label: '紫罗兰'},
+  {value: '#db2777', label: '玫瑰'},
+  {value: '#ea580c', label: '橙色'},
+  {value: '#b45309', label: '琥珀'},
+  {value: '#64748b', label: '石墨'},
+];
 
 export type CalendarEventPreset = {
   id: string;
   title: string;
   text: string;
   icon: string;
+  color: string;
 };
 
 export type CalendarEventAssignment = {
@@ -30,6 +43,7 @@ export type CalendarEvent = {
   title: string;
   text: string;
   icon: string;
+  color: string;
 };
 
 export type CalendarEventGroup = {
@@ -38,6 +52,13 @@ export type CalendarEventGroup = {
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/;
+
+export function normalizeEventColor(value: unknown): string {
+  if (typeof value !== 'string') return DEFAULT_EVENT_COLOR;
+  const color = value.trim().toLowerCase();
+  return COLOR_PATTERN.test(color) ? color : DEFAULT_EVENT_COLOR;
+}
 
 export function isCalendarDate(value: string): boolean {
   if (!DATE_PATTERN.test(value)) return false;
@@ -71,12 +92,13 @@ function normalizePresets(value: unknown): CalendarEventPreset[] {
     const title = typeof item.title === 'string' ? item.title.trim() : '';
     const text = typeof item.text === 'string' ? item.text.trim() : '';
     const icon = typeof item.icon === 'string' ? item.icon.trim() : '';
+    const color = normalizeEventColor(item.color);
     if (!id || id.length > 64 || seen.has(id)) continue;
     if (!title || title.length > EVENT_TITLE_MAX) continue;
     if (text.length > EVENT_TEXT_MAX) continue;
     if (icon.length > EVENT_ICON_MAX) continue;
     seen.add(id);
-    presets.push({id, title, text, icon: icon || DEFAULT_EVENT_ICON});
+    presets.push({id, title, text, icon: icon || DEFAULT_EVENT_ICON, color});
   }
   return presets;
 }
@@ -126,6 +148,7 @@ export function resolveCalendarEvents(data: CalendarEventData): CalendarEvent[] 
       title: preset.title,
       text: preset.text,
       icon: preset.icon,
+      color: preset.color,
     });
   }
   return events;

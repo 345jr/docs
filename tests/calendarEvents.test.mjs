@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  DEFAULT_EVENT_COLOR,
   DEFAULT_EVENT_ICON,
   EVENT_ASSIGNMENTS_MAX,
+  EVENT_COLOR_OPTIONS,
   EVENT_PRESETS_MAX,
   EVENT_TEXT_MAX,
   EVENT_TITLE_MAX,
@@ -13,6 +15,7 @@ import {
   eventMonthDayLabel,
   groupEventsByDate,
   isCalendarDate,
+  normalizeEventColor,
   normalizeCalendarEventData,
   resolveCalendarEvents,
   weekdayIndex,
@@ -28,10 +31,26 @@ test('isCalendarDate 校验格式与真实日期', () => {
   assert.equal(isCalendarDate(''), false);
 });
 
+test('normalizeEventColor 校验颜色并回退默认色', () => {
+  assert.equal(normalizeEventColor(' #DB2777 '), '#db2777');
+  assert.equal(normalizeEventColor('#0e7490'), '#0e7490');
+  assert.equal(normalizeEventColor('red'), DEFAULT_EVENT_COLOR);
+  assert.equal(normalizeEventColor('#12345'), DEFAULT_EVENT_COLOR);
+  assert.equal(normalizeEventColor('#1234567'), DEFAULT_EVENT_COLOR);
+  assert.equal(normalizeEventColor(null), DEFAULT_EVENT_COLOR);
+  assert.equal(normalizeEventColor(undefined), DEFAULT_EVENT_COLOR);
+  assert.equal(EVENT_COLOR_OPTIONS[0].value, DEFAULT_EVENT_COLOR);
+  assert.equal(new Set(EVENT_COLOR_OPTIONS.map((option) => option.value)).size, EVENT_COLOR_OPTIONS.length);
+  for (const option of EVENT_COLOR_OPTIONS) {
+    assert.match(option.value, /^#[0-9a-f]{6}$/);
+    assert.ok(option.label);
+  }
+});
+
 test('normalizeCalendarEventData 过滤脏数据并补齐默认图标', () => {
   const data = normalizeCalendarEventData({
     presets: [
-      {id: ' a ', title: ' 发工资 ', text: ' 记得看 ', icon: 'banknote'},
+      {id: ' a ', title: ' 发工资 ', text: ' 记得看 ', icon: 'banknote', color: ' #2563EB '},
       {id: 'b', title: '没图标', text: '', icon: ''},
       {id: 'b', title: '重复 id', text: '', icon: 'cake'},
       {id: '', title: '无 id', text: '', icon: 'cake'},
@@ -54,8 +73,8 @@ test('normalizeCalendarEventData 过滤脏数据并补齐默认图标', () => {
   });
   assert.deepEqual(data, {
     presets: [
-      {id: 'a', title: '发工资', text: '记得看', icon: 'banknote'},
-      {id: 'b', title: '没图标', text: '', icon: DEFAULT_EVENT_ICON},
+      {id: 'a', title: '发工资', text: '记得看', icon: 'banknote', color: '#2563eb'},
+      {id: 'b', title: '没图标', text: '', icon: DEFAULT_EVENT_ICON, color: DEFAULT_EVENT_COLOR},
     ],
     assignments: [
       {id: 'a1', date: '2026-12-27', presetId: 'a'},
@@ -103,7 +122,7 @@ test('normalizeCalendarEventData 截断超出上限的预设与安排', () => {
 
 test('resolveCalendarEvents 按引用解析预设并跳过不存在的预设', () => {
   const data = {
-    presets: [{id: 'p1', title: '交房租', text: '别忘了转账', icon: 'wallet'}],
+    presets: [{id: 'p1', title: '交房租', text: '别忘了转账', icon: 'wallet', color: '#ea580c'}],
     assignments: [
       {id: 'x', date: '2026-12-27', presetId: 'p1'},
       {id: 'y', date: '2026-12-28', presetId: 'missing'},
@@ -117,6 +136,7 @@ test('resolveCalendarEvents 按引用解析预设并跳过不存在的预设', (
       title: '交房租',
       text: '别忘了转账',
       icon: 'wallet',
+      color: '#ea580c',
     },
   ]);
   assert.equal(countPresetUsage(data.assignments, 'p1'), 1);
@@ -126,7 +146,7 @@ test('resolveCalendarEvents 按引用解析预设并跳过不存在的预设', (
 
 test('修改预设后，已安排的日期都会拿到新的内容', () => {
   const data = {
-    presets: [{id: 'p1', title: '旧标题', text: '', icon: 'sparkles'}],
+    presets: [{id: 'p1', title: '旧标题', text: '', icon: 'sparkles', color: '#2e8555'}],
     assignments: [
       {id: 'x', date: '2026-12-27', presetId: 'p1'},
       {id: 'y', date: '2027-01-01', presetId: 'p1'},
@@ -134,11 +154,12 @@ test('修改预设后，已安排的日期都会拿到新的内容', () => {
   };
   data.presets[0].title = '新标题';
   data.presets[0].icon = 'cake';
+  data.presets[0].color = '#7c3aed';
   assert.deepEqual(
-    resolveCalendarEvents(data).map((event) => [event.id, event.title, event.icon]),
+    resolveCalendarEvents(data).map((event) => [event.id, event.title, event.icon, event.color]),
     [
-      ['x', '新标题', 'cake'],
-      ['y', '新标题', 'cake'],
+      ['x', '新标题', 'cake', '#7c3aed'],
+      ['y', '新标题', 'cake', '#7c3aed'],
     ],
   );
   assert.equal(countPresetUsage(data.assignments, 'p1'), 2);
@@ -146,9 +167,9 @@ test('修改预设后，已安排的日期都会拿到新的内容', () => {
 
 test('groupEventsByDate 按日期升序，同一天保持原顺序', () => {
   const groups = groupEventsByDate([
-    {id: 'c', date: '2027-01-01', presetId: 'p3', title: '元旦', text: '', icon: 'sparkles'},
-    {id: 'a', date: '2026-12-27', presetId: 'p1', title: '第一件', text: '', icon: 'cake'},
-    {id: 'b', date: '2026-12-27', presetId: 'p2', title: '第二件', text: '', icon: 'gift'},
+    {id: 'c', date: '2027-01-01', presetId: 'p3', title: '元旦', text: '', icon: 'sparkles', color: '#2e8555'},
+    {id: 'a', date: '2026-12-27', presetId: 'p1', title: '第一件', text: '', icon: 'cake', color: '#2e8555'},
+    {id: 'b', date: '2026-12-27', presetId: 'p2', title: '第二件', text: '', icon: 'gift', color: '#2e8555'},
   ]);
   assert.deepEqual(
     groups.map((group) => group.date),

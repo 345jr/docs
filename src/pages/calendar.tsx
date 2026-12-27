@@ -49,6 +49,7 @@ function weekdayLabel(key: string): string {
 type DayCellProps = {
   cell: CalendarCell;
   events: CalendarEvent[];
+  compact: boolean;
   onAddEvent: (date: string) => void;
   onRemoveEvent: (event: CalendarEvent) => void;
   onManageEvents: () => void;
@@ -57,6 +58,7 @@ type DayCellProps = {
 function DayCell({
   cell,
   events,
+  compact,
   onAddEvent,
   onRemoveEvent,
   onManageEvents,
@@ -71,8 +73,8 @@ function DayCell({
   ]
     .filter(Boolean)
     .join(' · ');
-  const firstEvent = events[0];
-  const moreCount = events.length - 1;
+  const visibleEvents = events.slice(0, compact ? 1 : 2);
+  const moreCount = events.length - visibleEvents.length;
 
   return (
     <ContextMenu.Root>
@@ -99,18 +101,26 @@ function DayCell({
             ) : null}
           </span>
         </div>
-        {firstEvent ? (
-          <div className={styles.cellEvents}>
-            <button
-              type="button"
-              className={styles.eventChip}
-              title={firstEvent.text ? `${firstEvent.title} · ${firstEvent.text}` : firstEvent.title}
-              onClick={() => onAddEvent(cell.date)}>
-              <span className={styles.eventChipIcon}>
-                <EventIcon name={firstEvent.icon} size={12} />
-              </span>
-              <span className={styles.eventChipTitle}>{firstEvent.title}</span>
-            </button>
+        {visibleEvents.length > 0 ? (
+          <div
+            className={clsx(
+              styles.cellEvents,
+              events.length > 1 && styles.cellEventsCompact,
+            )}>
+            {visibleEvents.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={styles.eventChip}
+                style={{'--event-color': item.color} as React.CSSProperties}
+                title={item.text ? `${item.title} · ${item.text}` : item.title}
+                onClick={() => onAddEvent(cell.date)}>
+                <span className={styles.eventChipIcon}>
+                  <EventIcon name={item.icon} size={12} />
+                </span>
+                <span className={styles.eventChipTitle}>{item.title}</span>
+              </button>
+            ))}
             {moreCount > 0 ? (
               <span className={styles.eventMore} title={`还有 ${moreCount} 个事件，右键查看`}>
                 +{moreCount}
@@ -195,6 +205,20 @@ function DayCell({
   );
 }
 
+function useCompactCalendar(): boolean {
+  const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 820px)');
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  return compact;
+}
+
 function Almanac({today}: {today: string}): React.ReactNode {
   const term = useMemo(() => getCurrentSolarTerm(today), [today]);
   const holiday = useMemo(() => getNextHoliday(today), [today]);
@@ -249,6 +273,7 @@ function Almanac({today}: {today: string}): React.ReactNode {
 function CalendarBoard(): React.ReactNode {
   const [view, setView] = useState<MonthView>(() => viewFromDate(new Date()));
   const [today, setToday] = useState<string>(() => formatDateKey(new Date()));
+  const compact = useCompactCalendar();
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -503,6 +528,7 @@ function CalendarBoard(): React.ReactNode {
                   key={cell.date}
                   cell={cell}
                   events={eventsByDate.get(cell.date) ?? []}
+                  compact={compact}
                   onAddEvent={openPicker}
                   onRemoveEvent={handleRemoveEvent}
                   onManageEvents={openManager}

@@ -177,6 +177,7 @@ export default function EventPresetPickerDialog({
                                 styles.pickerOption,
                                 added && styles.pickerOptionAdded,
                               )}
+                              style={{'--event-color': preset.color} as React.CSSProperties}
                               disabled={added || pickingId !== null}
                               aria-label={added ? `${preset.title}，已添加` : `添加 ${preset.title}`}
                               onClick={() => handlePick(preset)}>

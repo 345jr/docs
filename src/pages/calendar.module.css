@@ -409,7 +409,19 @@
   min-width: 0;
 }
 
+.cellEventsCompact .eventChip {
+  gap: 0;
+  padding: 2px 5px;
+  font-size: 0.68rem;
+}
+
+.cellEventsCompact .eventChipIcon {
+  display: none;
+}
+
 .eventChip {
+  --event-color: var(--ifm-color-primary);
+
   display: flex;
   align-items: center;
   gap: 4px;
@@ -419,8 +431,8 @@
   padding: 3px 6px;
   border: none;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--ifm-color-primary) 11%, transparent);
-  color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--event-color) 13%, transparent);
+  color: var(--event-color);
   font-family: inherit;
   font-size: 0.7rem;
   font-weight: 600;
@@ -431,7 +443,7 @@
 }
 
 .eventChip:hover {
-  background: color-mix(in srgb, var(--ifm-color-primary) 19%, transparent);
+  background: color-mix(in srgb, var(--event-color) 21%, transparent);
 }
 
 .eventChip:focus-visible {
@@ -449,6 +461,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:global([data-theme='dark']) .eventChip {
+  background: color-mix(in srgb, var(--event-color) 22%, transparent);
+  color: color-mix(in srgb, var(--event-color) 55%, white);
+}
+
+:global([data-theme='dark']) .eventChip:hover {
+  background: color-mix(in srgb, var(--event-color) 32%, transparent);
 }
 
 .eventMore {
@@ -728,6 +749,12 @@
     padding: 2px 4px;
     border-radius: 5px;
     font-size: 0.58rem;
+  }
+
+  .cellEventsCompact .eventChip {
+    gap: 0;
+    padding: 2px 4px;
+    font-size: 0.56rem;
   }
 
   .eventMore {

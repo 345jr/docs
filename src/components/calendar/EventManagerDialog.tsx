@@ -2,9 +2,11 @@ import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Dialog} from '@base-ui/react/dialog';
 import {MotionConfig, motion} from 'motion/react';
 import clsx from 'clsx';
-import {CalendarPlus, Plus, Search, Trash2, X} from 'lucide-react';
+import {CalendarPlus, Check, Plus, Search, Trash2, X} from 'lucide-react';
 import {
+  DEFAULT_EVENT_COLOR,
   DEFAULT_EVENT_ICON,
+  EVENT_COLOR_OPTIONS,
   EVENT_TEXT_MAX,
   EVENT_TITLE_MAX,
   createEventId,
@@ -46,6 +48,7 @@ export default function EventManagerDialog({
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [icon, setIcon] = useState(DEFAULT_EVENT_ICON);
+  const [color, setColor] = useState(DEFAULT_EVENT_COLOR);
   const [iconQuery, setIconQuery] = useState('');
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,12 +75,14 @@ export default function EventManagerDialog({
       setTitle('');
       setText('');
       setIcon(DEFAULT_EVENT_ICON);
+      setColor(DEFAULT_EVENT_COLOR);
     } else {
       setSelectedId(presets[0].id);
       setCreating(false);
       setTitle(presets[0].title);
       setText(presets[0].text);
       setIcon(presets[0].icon);
+      setColor(presets[0].color);
     }
   }, [open]);
 
@@ -104,6 +109,7 @@ export default function EventManagerDialog({
 
   const selected = creating ? null : (presets.find((preset) => preset.id === selectedId) ?? null);
   const selectedIcon = findEventIcon(icon);
+  const selectedColor = EVENT_COLOR_OPTIONS.find((option) => option.value === color);
   const usageCount = selected ? (usageByPreset.get(selected.id) ?? 0) : 0;
   const pendingDelete = selected !== null && pendingDeleteId === selected.id;
   const deletingSelected = selected !== null && deletingId === selected.id;
@@ -114,6 +120,7 @@ export default function EventManagerDialog({
     setTitle(preset.title);
     setText(preset.text);
     setIcon(preset.icon);
+    setColor(preset.color);
     setIconQuery('');
     setIconPickerOpen(false);
     setError(null);
@@ -127,6 +134,7 @@ export default function EventManagerDialog({
     setTitle('');
     setText('');
     setIcon(DEFAULT_EVENT_ICON);
+    setColor(DEFAULT_EVENT_COLOR);
     setIconQuery('');
     setIconPickerOpen(false);
     setError(null);
@@ -143,6 +151,7 @@ export default function EventManagerDialog({
     setTitle('');
     setText('');
     setIcon(DEFAULT_EVENT_ICON);
+    setColor(DEFAULT_EVENT_COLOR);
     setIconQuery('');
     setIconPickerOpen(false);
     setError(null);
@@ -172,6 +181,7 @@ export default function EventManagerDialog({
       title: nextTitle,
       text: nextText,
       icon,
+      color,
     };
     try {
       await onSave(preset, creating ? assignDate : null);
@@ -211,6 +221,7 @@ export default function EventManagerDialog({
         setTitle('');
         setText('');
         setIcon(DEFAULT_EVENT_ICON);
+        setColor(DEFAULT_EVENT_COLOR);
         setIconQuery('');
         setIconPickerOpen(false);
       }
@@ -324,6 +335,7 @@ export default function EventManagerDialog({
                                 styles.presetItem,
                                 isSelected && styles.presetItemActive,
                               )}
+                              style={{'--event-color': preset.color} as React.CSSProperties}
                               aria-pressed={isSelected}
                               onClick={() => selectPreset(preset)}>
                               <span className={styles.eventRowIcon}>
@@ -376,6 +388,43 @@ export default function EventManagerDialog({
                           setPendingDeleteId(null);
                         }}
                       />
+                    </div>
+
+                    <div className={styles.field}>
+                      <span className={styles.labelRow}>
+                        <span className={styles.label} id={`${titleId}-color-label`}>
+                          颜色
+                        </span>
+                        <span className={styles.count}>{selectedColor?.label ?? '自定义'}</span>
+                      </span>
+                      <div
+                        className={styles.colorOptions}
+                        role="group"
+                        aria-labelledby={`${titleId}-color-label`}>
+                        {EVENT_COLOR_OPTIONS.map((option) => {
+                          const isColor = option.value === color;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className={clsx(
+                                styles.colorOption,
+                                isColor && styles.colorOptionActive,
+                              )}
+                              style={{'--swatch-color': option.value} as React.CSSProperties}
+                              aria-label={option.label}
+                              aria-pressed={isColor}
+                              title={option.label}
+                              onClick={() => {
+                                setColor(option.value);
+                                setError(null);
+                                setPendingDeleteId(null);
+                              }}>
+                              {isColor ? <Check size={14} aria-hidden="true" /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className={styles.field}>
