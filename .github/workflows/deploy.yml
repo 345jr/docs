@@ -18,12 +18,12 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Record Start
         id: start
-        run: echo "ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
+        run: echo "ts=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $GITHUB_OUTPUT
+
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Try Company Builder
         id: company
@@ -35,6 +35,7 @@ jobs:
           BUILD_REF: ${{ github.sha }}
           BUILD_RUN: ${{ github.run_number }}
           TRIGGERED_AT: ${{ github.event.head_commit.timestamp }}
+          ACTIONS_AT: ${{ steps.start.outputs.ts }}
         run: |
           python3 - <<'PY'
           import json, os, sys, time, urllib.error, urllib.request
@@ -79,6 +80,7 @@ jobs:
           try:
               status, data = request('POST', '/dispatch', {
                   'project': project, 'ref': ref, 'run': run, 'triggered_at': triggered,
+                  'actions_at': os.environ.get('ACTIONS_AT', ''),
               })
           except Exception as e:
               fallback(f'dispatch error: {e}')
@@ -177,20 +179,73 @@ jobs:
 
       - name: Notify Steward
         if: always() && github.event_name != 'pull_request' && steps.company.outputs.mode != 'company'
+        env:
+          RUN_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+          HEAD_TIME: ${{ github.event.head_commit.timestamp }}
+          START_AT: ${{ steps.start.outputs.ts }}
+          JOB_STATUS: ${{ job.status }}
+          WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          WEBHOOK_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
         run: |
-          TRIGGERED_AT="${{ github.event.head_commit.timestamp }}"
-          if [ -z "$TRIGGERED_AT" ]; then
-            TRIGGERED_AT="${{ steps.start.outputs.ts }}"
-          fi
+          python3 - <<'PY'
+          import json, os, urllib.request
 
-          STATUS=""
-          REASON=""
-          if [ "${{ job.status }}" != "success" ]; then
-            STATUS="build_failed"
-            REASON="GitHub Actions build failed: run ${{ github.run_id }}"
-          fi
+          STEP_KEYS = {
+              'Try Company Builder': 'try',
+              'Setup Node.js': 'setup',
+              'Setup Node': 'setup',
+              'Set up Go': 'setup',
+              'Install Dependencies': 'install',
+              'Install dependencies': 'install',
+              'Download dependencies': 'install',
+              'Type Check': 'typecheck',
+              'Build': 'build',
+              'Build site': 'build',
+              'Build (standalone)': 'build',
+              'Package': 'package',
+              'Package standalone': 'package',
+              'Create Release': 'release',
+              'Upload Asset': 'upload_asset',
+              'Update web-latest': 'latest',
+              'Update backend-latest': 'latest',
+          }
 
-          curl -s -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}" \
-            -H "Authorization: Bearer ${{ secrets.DEPLOY_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            -d "{\"project\":\"docs\",\"status\":\"${STATUS}\",\"reason\":\"${REASON}\",\"ref\":\"${{ github.sha }}\",\"triggered_at\":\"${TRIGGERED_AT}\",\"builder\":\"github\"}" || true
+          steps = []
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{os.environ['RUN_REPO']}/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100",
+                  headers={'Authorization': f"Bearer {os.environ['GH_TOKEN']}", 'Accept': 'application/vnd.github+json', 'User-Agent': 'myops-ci/1'})
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  data = json.loads(resp.read().decode())
+              for job in data.get('jobs', []):
+                  for st in job.get('steps', []):
+                      key = STEP_KEYS.get(st.get('name'))
+                      if not key or st.get('status') != 'completed' or not st.get('started_at') or not st.get('completed_at'):
+                          continue
+                      steps.append({'key': key, 'started_at': st['started_at'], 'ended_at': st['completed_at']})
+          except Exception as e:
+              print(f'read actions step timings failed: {e}', flush=True)
+
+          failed = os.environ.get('JOB_STATUS') != 'success'
+          payload = {
+              'project': 'docs',
+              'status': 'build_failed' if failed else '',
+              'reason': f"GitHub Actions build failed: run {os.environ['RUN_ID']}" if failed else '',
+              'ref': os.environ['COMMIT_SHA'],
+              'triggered_at': os.environ.get('HEAD_TIME') or os.environ.get('START_AT') or '',
+              'builder': 'github',
+              'steps': steps,
+          }
+          req = urllib.request.Request(
+              os.environ['WEBHOOK_URL'],
+              data=json.dumps(payload).encode(),
+              headers={'Authorization': f"Bearer {os.environ['WEBHOOK_TOKEN']}", 'Content-Type': 'application/json'},
+              method='POST')
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  resp.read()
+          except Exception as e:
+              print(f'notify failed: {e}', flush=True)
+          PY
