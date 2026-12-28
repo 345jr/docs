@@ -402,10 +402,22 @@
   min-width: 0;
 }
 
-.cellEvents {
+.eventArea {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  flex: 1;
+  min-height: 18px;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.cellEvents {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  margin-top: auto;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -413,10 +425,13 @@
   gap: 0;
   padding: 2px 5px;
   font-size: 0.68rem;
+  height: 18px;
 }
 
-.cellEventsCompact .eventChipIcon {
-  display: none;
+@container (min-width: 124px) {
+  .cellEventsCompact .eventChip {
+    max-width: calc(50% - 2px);
+  }
 }
 
 .eventChip {
@@ -458,7 +473,7 @@
 }
 
 .eventMore {
-  flex-shrink: 0;
+  line-height: 18px;
   font-size: 0.66rem;
   font-weight: 600;
   color: var(--ifm-color-emphasis-500);
@@ -699,7 +714,7 @@
   }
 
   .grid {
-    grid-template-rows: repeat(6, minmax(62px, 1fr));
+    grid-template-rows: repeat(6, minmax(80px, 1fr));
     gap: 4px;
   }
 
@@ -715,6 +730,8 @@
   }
 
   .flags {
+    gap: 1px;
+    flex-direction: column-reverse;
     position: absolute;
     top: 4px;
     right: 4px;
@@ -723,6 +740,10 @@
 
   .label {
     font-size: 0.63rem;
+  }
+
+  .eventArea {
+    min-height: 15px;
   }
 
   .cellEvents {
@@ -740,9 +761,11 @@
     gap: 0;
     padding: 2px 4px;
     font-size: 0.56rem;
+    height: 15px;
   }
 
   .eventMore {
+    line-height: 11px;
     font-size: 0.56rem;
   }
 
@@ -764,7 +787,33 @@
   }
 }
 
+@media (min-width: 821px) {
+  .cell {
+    padding-block: 5px;
+    gap: 2px;
+  }
+
+  .cellEvents {
+    gap: 2px;
+  }
+}
+
+@media (min-width: 821px) and (max-height: 820px) {
+  .cell {
+    padding-block: 4px;
+    gap: 2px;
+  }
+
+  .cellEventsCompact .eventChip {
+    height: 17px;
+  }
+}
+
 @media (max-height: 640px) and (min-width: 821px) {
+  .page {
+    min-height: 554px;
+  }
+
   .eyebrow {
     display: none;
   }

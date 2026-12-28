@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
 import {
@@ -23,7 +23,11 @@ import {
 } from '../utils/calendarBoard';
 import type {CalendarCell} from '../utils/calendarBoard';
 import {fetchCalendarEvents, saveCalendarEvents} from '../utils/calendarEventsClient';
-import {createEventId, emptyCalendarEventData, resolveCalendarEvents} from '../utils/calendarEvents';
+import {
+  createEventId,
+  emptyCalendarEventData,
+  resolveCalendarEvents,
+} from '../utils/calendarEvents';
 import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../utils/calendarEvents';
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
 import {EventIcon} from '../components/calendar/EventIcon';
@@ -67,6 +71,26 @@ function DayCell({
   onRemoveEvent,
   onManageEvents,
 }: DayCellProps): React.ReactNode {
+  const areaRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(events.length);
+
+  useEffect(() => {
+    const area = areaRef.current;
+    const list = listRef.current;
+    if (!area || !list) return;
+    const chips = Array.from(list.children) as HTMLElement[];
+    const observer = new ResizeObserver(() => {
+      const available = area.clientHeight;
+      const end = chips.findIndex((chip) => chip.offsetTop + chip.offsetHeight > available);
+      setVisible(end < 0 ? chips.length : Math.max(1, end));
+    });
+    observer.observe(area);
+    observer.observe(list);
+    chips.forEach((chip) => observer.observe(chip));
+    return () => observer.disconnect();
+  }, [events]);
+
   const description = [
     cell.date,
     cell.isToday ? '今天' : null,
@@ -77,8 +101,6 @@ function DayCell({
   ]
     .filter(Boolean)
     .join(' · ');
-  const visibleEvents = events.slice(0, compact ? 1 : 2);
-  const moreCount = events.length - visibleEvents.length;
   const [addingPresetId, setAddingPresetId] = useState<string | null>(null);
   const assignedPresetIds = new Set(events.map((item) => item.presetId));
 
@@ -110,6 +132,16 @@ function DayCell({
         <div className={styles.cellTop}>
           <span className={styles.day}>{cell.day}</span>
           <span className={styles.flags}>
+            {events.length > visible && (
+              <span
+                className={styles.eventMore}
+                title={events
+                  .slice(visible)
+                  .map((item) => item.title)
+                  .join('、')}>
+                +{events.length - visible}
+              </span>
+            )}
             {cell.isToday ? <span className={styles.todayLabel}>今天</span> : null}
             {cell.isRest ? <span className={clsx(styles.badge, styles.restBadge)}>休</span> : null}
             {cell.isMakeup ? (
@@ -117,29 +149,31 @@ function DayCell({
             ) : null}
           </span>
         </div>
-        {visibleEvents.length > 0 ? (
-          <div
-            className={clsx(
-              styles.cellEvents,
-              events.length > 1 && styles.cellEventsCompact,
-            )}>
-            {visibleEvents.map((item) => (
-              <span
-                key={item.id}
-                className={styles.eventChip}
-                style={{'--event-color': item.color} as React.CSSProperties}
-                title={item.text ? `${item.title} · ${item.text}` : item.title}>
-                <span className={styles.eventChipIcon}>
-                  <EventIcon name={item.icon} size={12} />
+        {events.length ? (
+          <div ref={areaRef} className={styles.eventArea}>
+            <div
+              ref={listRef}
+              className={clsx(styles.cellEvents, events.length > 1 && styles.cellEventsCompact)}>
+              {events.map((item, index) => (
+                <span
+                  key={item.id}
+                  className={styles.eventChip}
+                  style={
+                    {
+                      '--event-color': item.color,
+                      visibility: index < visible ? 'visible' : 'hidden',
+                    } as React.CSSProperties
+                  }
+                  title={item.text ? `${item.title} · ${item.text}` : item.title}>
+                  {events.length === 1 && (
+                    <span className={styles.eventChipIcon}>
+                      <EventIcon name={item.icon} size={12} />
+                    </span>
+                  )}
+                  <span className={styles.eventChipTitle}>{item.title}</span>
                 </span>
-                <span className={styles.eventChipTitle}>{item.title}</span>
-              </span>
-            ))}
-            {moreCount > 0 ? (
-              <span className={styles.eventMore} title={`还有 ${moreCount} 个事件，右键查看`}>
-                +{moreCount}
-              </span>
-            ) : null}
+              ))}
+            </div>
           </div>
         ) : (
           <div className={styles.cellBottom}>
@@ -428,7 +462,10 @@ function CalendarBoard(): React.ReactNode {
         assignDate &&
         !assignments.some((item) => item.date === assignDate && item.presetId === preset.id)
       ) {
-        assignments = [...assignments, {id: createEventId(), date: assignDate, presetId: preset.id}];
+        assignments = [
+          ...assignments,
+          {id: createEventId(), date: assignDate, presetId: preset.id},
+        ];
       }
       await commitEventData({presets, assignments});
     },
@@ -447,9 +484,7 @@ function CalendarBoard(): React.ReactNode {
 
   const assignPreset = useCallback(
     async (date: string, presetId: string) => {
-      if (
-        eventData.assignments.some((item) => item.date === date && item.presetId === presetId)
-      ) {
+      if (eventData.assignments.some((item) => item.date === date && item.presetId === presetId)) {
         return;
       }
       await commitEventData({
@@ -479,10 +514,7 @@ function CalendarBoard(): React.ReactNode {
     [removeAssignment],
   );
 
-  const openManager = useCallback(
-    () => setManager({initialCreate: false, assignDate: null}),
-    [],
-  );
+  const openManager = useCallback(() => setManager({initialCreate: false, assignDate: null}), []);
 
   const openCreateManager = useCallback(
     (date: string) => setManager({initialCreate: true, assignDate: date}),
@@ -506,7 +538,10 @@ function CalendarBoard(): React.ReactNode {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
         return;
       }
       if (event.key === 'ArrowLeft') {
@@ -585,7 +620,9 @@ function CalendarBoard(): React.ReactNode {
                   <span className={styles.metaSep} aria-hidden="true">
                     ·
                   </span>
-                  <span>假期 {month.holidayRuns.map((run) => `${run.name} ${run.days} 天`).join(' / ')}</span>
+                  <span>
+                    假期 {month.holidayRuns.map((run) => `${run.name} ${run.days} 天`).join(' / ')}
+                  </span>
                 </>
               ) : null}
             </p>
