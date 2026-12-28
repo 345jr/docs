@@ -13,7 +13,7 @@ import {
   eventDateLabel,
 } from '../../utils/calendarEvents';
 import type {CalendarEventPreset} from '../../utils/calendarEvents';
-import {EVENT_ICONS, findEventIcon} from './eventIcons';
+import {EVENT_ICON_GROUPS, EVENT_ICONS, findEventIcon} from './eventIcons';
 import {EventIcon} from './EventIcon';
 import styles from './calendarDialogs.module.css';
 
@@ -50,13 +50,12 @@ export default function EventManagerDialog({
   const [icon, setIcon] = useState(DEFAULT_EVENT_ICON);
   const [color, setColor] = useState(DEFAULT_EVENT_COLOR);
   const [iconQuery, setIconQuery] = useState('');
-  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [category, setCategory] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const iconPickerId = useId();
   const titleId = useId();
   const textId = useId();
 
@@ -68,10 +67,10 @@ export default function EventManagerDialog({
     setPendingDeleteId(null);
     setError(null);
     setIconQuery('');
-    setIconPickerOpen(false);
+    setCategory(null);
     if (initialCreate || presets.length === 0) {
       setSelectedId(null);
-      setCreating(initialCreate);
+      setCreating(true);
       setTitle('');
       setText('');
       setIcon(DEFAULT_EVENT_ICON);
@@ -99,16 +98,23 @@ export default function EventManagerDialog({
     );
   }, [presets, query]);
 
+  const selectedIcon = findEventIcon(icon);
+  const activeGroup =
+    category ??
+    Object.keys(EVENT_ICON_GROUPS).find(
+      (key) => selectedIcon && EVENT_ICON_GROUPS[key].includes(selectedIcon),
+    ) ??
+    '日常';
+
   const filteredIcons = useMemo(() => {
     const keyword = iconQuery.trim().toLowerCase();
-    if (!keyword) return EVENT_ICONS;
+    if (!keyword) return EVENT_ICON_GROUPS[activeGroup];
     return EVENT_ICONS.filter(
       (option) => option.label.toLowerCase().includes(keyword) || option.name.includes(keyword),
     );
-  }, [iconQuery]);
+  }, [iconQuery, activeGroup]);
 
   const selected = creating ? null : (presets.find((preset) => preset.id === selectedId) ?? null);
-  const selectedIcon = findEventIcon(icon);
   const selectedColor = EVENT_COLOR_OPTIONS.find((option) => option.value === color);
   const usageCount = selected ? (usageByPreset.get(selected.id) ?? 0) : 0;
   const pendingDelete = selected !== null && pendingDeleteId === selected.id;
@@ -122,7 +128,7 @@ export default function EventManagerDialog({
     setIcon(preset.icon);
     setColor(preset.color);
     setIconQuery('');
-    setIconPickerOpen(false);
+    setCategory(null);
     setError(null);
     setPendingDeleteId(null);
   };
@@ -136,7 +142,7 @@ export default function EventManagerDialog({
     setIcon(DEFAULT_EVENT_ICON);
     setColor(DEFAULT_EVENT_COLOR);
     setIconQuery('');
-    setIconPickerOpen(false);
+    setCategory(null);
     setError(null);
     setPendingDeleteId(null);
   };
@@ -153,7 +159,7 @@ export default function EventManagerDialog({
     setIcon(DEFAULT_EVENT_ICON);
     setColor(DEFAULT_EVENT_COLOR);
     setIconQuery('');
-    setIconPickerOpen(false);
+    setCategory(null);
     setError(null);
   };
 
@@ -171,7 +177,7 @@ export default function EventManagerDialog({
       return;
     }
     if (nextText.length > EVENT_TEXT_MAX) {
-      setError(`一句话最多 ${EVENT_TEXT_MAX} 个字`);
+      setError(`备注最多 ${EVENT_TEXT_MAX} 个字`);
       return;
     }
     setSaving(true);
@@ -223,7 +229,7 @@ export default function EventManagerDialog({
         setIcon(DEFAULT_EVENT_ICON);
         setColor(DEFAULT_EVENT_COLOR);
         setIconQuery('');
-        setIconPickerOpen(false);
+        setCategory(null);
       }
     } catch (deleteError) {
       setError(`删除失败：${errorText(deleteError)}`);
@@ -279,7 +285,9 @@ export default function EventManagerDialog({
               <motion.div
                 {...props}
                 initial={{opacity: 0, scale: 0.96, y: 8}}
-                animate={state.open ? {opacity: 1, scale: 1, y: 0} : {opacity: 0, scale: 0.96, y: 8}}
+                animate={
+                  state.open ? {opacity: 1, scale: 1, y: 0} : {opacity: 0, scale: 0.96, y: 8}
+                }
                 transition={{
                   opacity: {duration: 0.18, ease: 'easeOut'},
                   scale: {duration: 0.24, ease: [0.22, 1, 0.36, 1]},
@@ -288,23 +296,22 @@ export default function EventManagerDialog({
               />
             )}>
             <div className={styles.head}>
-              <div className={styles.headText}>
-                <p className={styles.eyebrow}>日历事件</p>
-                <Dialog.Title className={styles.title}>
-                  事件库
-                  <span className={styles.countBadge}>{presets.length} 个</span>
-                </Dialog.Title>
-              </div>
+              <Dialog.Title className={styles.title}>
+                事件库
+                <span className={styles.countBadge}>{presets.length}</span>
+              </Dialog.Title>
+              <button
+                type="button"
+                className={styles.cancelButton}
+                disabled={saving || creating}
+                onClick={startCreate}>
+                <Plus size={16} aria-hidden="true" />
+                新建事件
+              </button>
               <Dialog.Close className={styles.closeButton} aria-label="关闭" title="关闭（Esc）">
                 <X size={18} aria-hidden="true" />
               </Dialog.Close>
             </div>
-            <Dialog.Description className={styles.description}>
-              {assignDate
-                ? `新建的事件会添加到 ${eventDateLabel(assignDate)}，并保存到事件库。`
-                : '预先创建常用事件，在日历里右键任意日期就能选用。'}
-            </Dialog.Description>
-
             <div className={styles.managerLayout}>
               <aside className={styles.managerSidebar} aria-label="事件列表">
                 <div className={styles.listSearch}>
@@ -361,33 +368,36 @@ export default function EventManagerDialog({
               <section className={styles.detailPane} aria-label="事件编辑">
                 {selected || creating ? (
                   <form className={styles.editorForm} onSubmit={handleSubmit}>
-                    <p className={styles.editorEyebrow}>
-                      {creating ? '新建事件' : '编辑事件'}
-                    </p>
-
                     <div className={styles.field}>
                       <span className={styles.labelRow}>
                         <span className={styles.label} id={`${titleId}-label`}>
-                          事件名称
+                          {creating
+                            ? `新建事件${assignDate ? ' · ' + eventDateLabel(assignDate) : ''}`
+                            : '事件名称'}
                         </span>
                         <span className={styles.count}>
                           {title.length}/{EVENT_TITLE_MAX}
                         </span>
                       </span>
-                      <input
-                        ref={titleInputRef}
-                        id={titleId}
-                        className={styles.input}
-                        value={title}
-                        maxLength={EVENT_TITLE_MAX}
-                        placeholder="例如：发工资、朋友生日"
-                        aria-labelledby={`${titleId}-label`}
-                        onChange={(changeEvent) => {
-                          setTitle(changeEvent.target.value);
-                          setError(null);
-                          setPendingDeleteId(null);
-                        }}
-                      />
+                      <div className={styles.nameField}>
+                        <span className={styles.iconPreview} style={{backgroundColor: color}}>
+                          <EventIcon name={icon} size={21} />
+                        </span>
+                        <input
+                          ref={titleInputRef}
+                          id={titleId}
+                          className={styles.input}
+                          value={title}
+                          maxLength={EVENT_TITLE_MAX}
+                          placeholder="例如：发工资、朋友生日"
+                          aria-labelledby={`${titleId}-label`}
+                          onChange={(changeEvent) => {
+                            setTitle(changeEvent.target.value);
+                            setError(null);
+                            setPendingDeleteId(null);
+                          }}
+                        />
+                      </div>
                     </div>
 
                     <div className={styles.field}>
@@ -430,7 +440,7 @@ export default function EventManagerDialog({
                     <div className={styles.field}>
                       <span className={styles.labelRow}>
                         <span className={styles.label} id={`${textId}-label`}>
-                          一句话
+                          备注
                         </span>
                         <span className={styles.count}>
                           {text.length}/{EVENT_TEXT_MAX}
@@ -442,7 +452,7 @@ export default function EventManagerDialog({
                         value={text}
                         maxLength={EVENT_TEXT_MAX}
                         rows={2}
-                        placeholder="写一句提醒自己的话，可留空"
+                        placeholder="选填"
                         aria-labelledby={`${textId}-label`}
                         onChange={(changeEvent) => {
                           setText(changeEvent.target.value);
@@ -453,64 +463,63 @@ export default function EventManagerDialog({
                     </div>
 
                     <div className={styles.field}>
-                      <span className={styles.label}>图标</span>
-                      <button
-                        type="button"
-                        className={styles.iconTrigger}
-                        aria-expanded={iconPickerOpen}
-                        aria-controls={iconPickerId}
-                        onClick={() => setIconPickerOpen((openPicker) => !openPicker)}>
-                        <span className={styles.iconPreview}>
-                          <EventIcon name={icon} size={20} />
-                        </span>
-                        <span className={styles.iconTriggerText}>
-                          {selectedIcon?.label ?? icon}
-                        </span>
-                        <span className={styles.iconTriggerHint}>
-                          {iconPickerOpen ? '收起' : '更换图标'}
-                        </span>
-                      </button>
-                      {iconPickerOpen ? (
-                        <div className={styles.iconPicker} id={iconPickerId}>
-                          <div className={styles.iconSearch}>
-                            <Search size={15} aria-hidden="true" />
-                            <input
-                              type="text"
-                              value={iconQuery}
-                              placeholder="搜索图标，如 生日、咖啡"
-                              aria-label="搜索图标"
-                              onChange={(changeEvent) => setIconQuery(changeEvent.target.value)}
-                            />
-                          </div>
-                          <div className={styles.iconGrid} role="group" aria-label="选择图标">
-                            {filteredIcons.map((option) => {
-                              const Icon = option.Icon;
-                              const selectedOption = option.name === icon;
-                              return (
-                                <button
-                                  key={option.name}
-                                  type="button"
-                                  className={clsx(
-                                    styles.iconOption,
-                                    selectedOption && styles.iconOptionActive,
-                                  )}
-                                  aria-label={option.label}
-                                  aria-pressed={selectedOption}
-                                  title={option.label}
-                                  onClick={() => {
-                                    setIcon(option.name);
-                                    setIconPickerOpen(false);
-                                  }}>
-                                  <Icon size={20} aria-hidden="true" />
-                                </button>
-                              );
-                            })}
-                            {filteredIcons.length === 0 ? (
-                              <p className={styles.iconEmpty}>没有匹配的图标，换个词试试</p>
-                            ) : null}
-                          </div>
+                      <div className={styles.labelRow}>
+                        <span className={styles.label}>图标 · {selectedIcon?.label ?? icon}</span>
+                        <div className={styles.iconSearch}>
+                          <Search size={14} aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={iconQuery}
+                            placeholder="搜索全部图标"
+                            aria-label="搜索全部图标"
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') event.preventDefault();
+                            }}
+                            onChange={(event) => setIconQuery(event.target.value)}
+                          />
                         </div>
-                      ) : null}
+                      </div>
+                      <div className={styles.categories} role="group" aria-label="图标分类">
+                        {Object.keys(EVENT_ICON_GROUPS).map((key) => (
+                          <button
+                            type="button"
+                            key={key}
+                            aria-pressed={!iconQuery.trim() && activeGroup === key}
+                            onClick={() => {
+                              setIconQuery('');
+                              setCategory(key);
+                            }}>
+                            {key}
+                          </button>
+                        ))}
+                      </div>
+                      <div
+                        key={activeGroup + iconQuery}
+                        className={styles.iconGrid}
+                        role="group"
+                        aria-label="选择图标">
+                        {filteredIcons.map(({name, label, Icon}) => (
+                          <button
+                            key={name}
+                            type="button"
+                            className={clsx(
+                              styles.iconOption,
+                              name === icon && styles.iconOptionActive,
+                            )}
+                            aria-pressed={name === icon}
+                            title={label}
+                            onClick={() => {
+                              setIcon(name);
+                              setPendingDeleteId(null);
+                            }}>
+                            <Icon size={19} aria-hidden="true" />
+                            {label}
+                          </button>
+                        ))}
+                        {!filteredIcons.length && (
+                          <p className={styles.iconEmpty}>没有匹配的图标</p>
+                        )}
+                      </div>
                     </div>
 
                     {error ? (
@@ -558,10 +567,6 @@ export default function EventManagerDialog({
                         </button>
                       </div>
                     </div>
-
-                    <p className={styles.detailHint}>
-                      保存后，在日历里右键任意日期就能选用这个事件。
-                    </p>
                   </form>
                 ) : (
                   <div className={styles.detailPlaceholder}>
@@ -571,31 +576,9 @@ export default function EventManagerDialog({
                     <p className={styles.detailPlaceholderTitle}>
                       {presets.length === 0 ? '事件库还是空的' : '从左侧选择一个事件'}
                     </p>
-                    <p className={styles.detailPlaceholderText}>
-                      {presets.length === 0
-                        ? '点击下方「新建事件」创建第一个事件。'
-                        : '在右侧直接编辑并保存。'}
-                    </p>
                   </div>
                 )}
               </section>
-            </div>
-
-            <div className={styles.footer}>
-              <span className={styles.footerNote}>保存后同步到日历</span>
-              <div className={styles.footerActions}>
-                <Dialog.Close className={styles.cancelButton} disabled={saving}>
-                  关闭
-                </Dialog.Close>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  disabled={saving}
-                  onClick={startCreate}>
-                  <Plus size={16} aria-hidden="true" />
-                  新建事件
-                </button>
-              </div>
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

@@ -8,13 +8,27 @@ export const DEFAULT_EVENT_COLOR = '#2e8555';
 
 export const EVENT_COLOR_OPTIONS = [
   {value: '#2e8555', label: '松绿'},
+  {value: '#059669', label: '翡翠'},
+  {value: '#0d9488', label: '青碧'},
   {value: '#0e7490', label: '湖蓝'},
+  {value: '#0284c7', label: '天蓝'},
   {value: '#2563eb', label: '靛蓝'},
+  {value: '#4f46e5', label: '靛紫'},
   {value: '#7c3aed', label: '紫罗兰'},
+  {value: '#9333ea', label: '兰紫'},
+  {value: '#c026d3', label: '洋红'},
   {value: '#db2777', label: '玫瑰'},
+  {value: '#e11d48', label: '蔷薇'},
+  {value: '#9f1239', label: '酒红'},
+  {value: '#dc2626', label: '朱红'},
   {value: '#ea580c', label: '橙色'},
   {value: '#b45309', label: '琥珀'},
+  {value: '#ca8a04', label: '金黄'},
+  {value: '#65a30d', label: '草绿'},
+  {value: '#92400e', label: '栗棕'},
+  {value: '#78716c', label: '暖灰'},
   {value: '#64748b', label: '石墨'},
+  {value: '#334155', label: '岩灰'},
 ];
 
 export type CalendarEventPreset = {
