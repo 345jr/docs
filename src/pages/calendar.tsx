@@ -556,6 +556,7 @@ function CalendarBoard(): React.ReactNode {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [shiftMonth, goToToday]);
 
+  const holidaySummary = month.holidayRuns.map((run) => `${run.name} ${run.days} 天`).join(' / ');
   const monthKey = `${view.year}-${view.month}`;
 
   return (
@@ -568,7 +569,7 @@ function CalendarBoard(): React.ReactNode {
               <h1 className={styles.title} aria-live="polite" aria-atomic="true">
                 {view.year}
                 <span className={styles.titleUnit}>年</span>
-                {view.month}
+                {String(view.month).padStart(2, '0')}
                 <span className={styles.titleUnit}>月</span>
               </h1>
               <div className={styles.controls} role="group" aria-label="切换月份">
@@ -615,16 +616,11 @@ function CalendarBoard(): React.ReactNode {
             </div>
             <p className={styles.meta}>
               <span>{month.lunarMeta}</span>
-              {month.holidayRuns.length > 0 ? (
-                <>
-                  <span className={styles.metaSep} aria-hidden="true">
-                    ·
-                  </span>
-                  <span>
-                    假期 {month.holidayRuns.map((run) => `${run.name} ${run.days} 天`).join(' / ')}
-                  </span>
-                </>
-              ) : null}
+              {holidaySummary && (
+                <span className={styles.holidaySummary} title={holidaySummary}>
+                  · 假期 {holidaySummary}
+                </span>
+              )}
             </p>
           </div>
           <Almanac today={today} />

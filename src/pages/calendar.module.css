@@ -1,6 +1,5 @@
 .page {
   --cal-line: var(--ifm-color-emphasis-200);
-  --cal-line-strong: var(--ifm-color-emphasis-300);
   --cal-rest: #bf4a3c;
   --cal-rest-soft: rgba(191, 74, 60, 0.11);
   --cal-work: #8a5c00;
@@ -51,6 +50,7 @@
 }
 
 .heading {
+  flex: 1;
   min-width: 0;
 }
 
@@ -70,7 +70,9 @@
 }
 
 .title {
-  display: flex;
+  display: grid;
+  grid-template-columns: 4ch auto 2ch auto;
+  flex-shrink: 0;
   align-items: baseline;
   gap: 0.14em;
   margin: 0;
@@ -92,109 +94,65 @@
 .meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  white-space: nowrap;
   gap: 0.45em;
   margin: 5px 0 0;
   font-size: 0.82rem;
   color: var(--ifm-color-emphasis-600);
 }
 
-.metaSep {
-  opacity: 0.5;
+.holidaySummary {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .controls {
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  flex-shrink: 0;
 }
 
 .navButton,
-.todayButton {
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.navButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid var(--cal-line-strong);
-  border-radius: 999px;
-  background: var(--ifm-background-surface-color);
-  color: var(--ifm-font-color-base);
-}
-
-.navButton:hover {
-  border-color: var(--ifm-color-primary);
-  color: var(--ifm-color-primary);
-  background: color-mix(in srgb, var(--ifm-color-primary) 8%, var(--ifm-background-surface-color));
-}
-
-.todayButton {
-  height: 40px;
-  padding: 0 18px;
-  border: 1px solid color-mix(in srgb, var(--ifm-color-primary) 35%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ifm-color-primary) 10%, var(--ifm-background-surface-color));
-  color: var(--ifm-color-primary);
-  font-size: 0.86rem;
-  font-weight: 600;
-}
-
-.todayButton:hover {
-  border-color: var(--ifm-color-primary);
-  background: color-mix(in srgb, var(--ifm-color-primary) 18%, var(--ifm-background-surface-color));
-}
-
+.todayButton,
 .eventsButton {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--cal-line-strong);
-  border-radius: 999px;
-  background: var(--ifm-background-surface-color);
-  color: var(--ifm-font-color-base);
-  font-family: inherit;
+  justify-content: center;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ifm-color-emphasis-700);
+  font: inherit;
   font-size: 0.84rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   transition:
     color 0.15s ease,
-    border-color 0.15s ease,
     background-color 0.15s ease;
 }
 
-.eventsButton:hover {
-  border-color: var(--ifm-color-primary);
+.todayButton {
   color: var(--ifm-color-primary);
-  background: color-mix(in srgb, var(--ifm-color-primary) 8%, var(--ifm-background-surface-color));
+}
+
+.eventsButton {
+  gap: 6px;
+  margin-left: 10px;
 }
 
 .eventCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--ifm-color-primary);
-  color: var(--cal-today-fg);
-  font-size: 0.66rem;
-  font-weight: 700;
-  line-height: 1;
+  color: var(--ifm-color-emphasis-600);
+  font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .controls button:hover {
+    background: var(--ifm-color-emphasis-100);
+    color: var(--ifm-color-primary);
+  }
 }
 
 .navButton:focus-visible,
@@ -690,21 +648,16 @@
     font-size: 0.72rem;
   }
 
-  .navButton {
-    width: 36px;
-    height: 36px;
-  }
-
-  .todayButton {
-    height: 36px;
-    padding: 0 14px;
+  .navButton,
+  .todayButton,
+  .eventsButton {
+    padding-inline: 6px;
     font-size: 0.8rem;
   }
 
   .eventsButton {
-    height: 36px;
-    padding: 0 11px;
-    font-size: 0.78rem;
+    margin-left: 4px;
+    gap: 4px;
   }
 
   .weekdays {
