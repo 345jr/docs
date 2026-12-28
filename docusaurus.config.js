@@ -1,7 +1,8 @@
 // @ts-check
 import {themes as prismThemes} from 'prism-react-renderer';
-import fs from 'node:fs';
-import path from 'node:path';
+import {GlobExcludeDefault} from '@docusaurus/utils';
+
+const nestedPages = ['private', 'whiteboard'];
 
 const config = {
   title: 'Lopop Docs',
@@ -41,34 +42,17 @@ const config = {
       };
     },
 
-    function privateDocsRoutes() {
+    function nestedPageRoutes() {
       return {
-        name: 'private-docs-routes',
+        name: 'nested-page-routes',
         contentLoaded({actions}) {
-          actions.addRoute({
-            path: '/private/*',
-            component: '@site/src/pages/private.tsx',
-            exact: true,
-          });
-        },
-        postBuild({outDir}) {
-          fs.rmSync(path.join(outDir, 'private', '*'), {recursive: true, force: true});
-        },
-      };
-    },
-
-    function whiteboardRoutes() {
-      return {
-        name: 'whiteboard-routes',
-        contentLoaded({actions}) {
-          actions.addRoute({
-            path: '/whiteboard/*',
-            component: '@site/src/pages/whiteboard.tsx',
-            exact: true,
-          });
-        },
-        postBuild({outDir}) {
-          fs.rmSync(path.join(outDir, 'whiteboard', '*'), {recursive: true, force: true});
+          for (const page of nestedPages) {
+            actions.addRoute({
+              path: `/${page}`,
+              component: `@site/src/pages/${page}.tsx`,
+              exact: false,
+            });
+          }
         },
       };
     },
@@ -86,6 +70,9 @@ const config = {
         docs: {
           sidebarPath: './sidebars.js',
           editUrl: 'https://github.com/345jr/docs/tree/main/',
+        },
+        pages: {
+          exclude: [...GlobExcludeDefault, ...nestedPages.map(page => `${page}.tsx`)],
         },
         blog: false,
         sitemap: {
