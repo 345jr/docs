@@ -118,7 +118,7 @@ jobs:
                           sys.exit(1)
                       if state == 'infra_failed':
                           fallback(f"company builder infrastructure failure: {job.get('error') or 'unknown'}")
-                      if elapsed > 540:
+                      if elapsed > 900:
                           request('POST', f'/jobs/{build_id}/fail', {'infra': True, 'error': 'actions polling timed out'}, timeout=15)
                           cancel(build_id)
                           fallback(f'company build did not finish within {int(elapsed)}s')
