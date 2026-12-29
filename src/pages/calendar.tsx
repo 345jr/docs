@@ -32,6 +32,7 @@ import {
 import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../utils/calendarEvents';
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
 import UsageStatsDialog from '../components/calendar/UsageStatsDialog';
+import {calendarMagnet} from '../components/calendar/calendarMagnets';
 import {EventIcon} from '../components/calendar/EventIcon';
 import styles from './calendar.module.css';
 import dialogStyles from '../components/calendar/calendarDialogs.module.css';
@@ -93,11 +94,12 @@ function DayCell({
     return () => observer.disconnect();
   }, [events]);
 
+  const magnet = calendarMagnet(cell.occasion);
   const description = [
     cell.date,
     cell.isToday ? '今天' : null,
     `农历${cell.lunar}`,
-    cell.festival,
+    cell.festival !== cell.holiday ? cell.festival : null,
     cell.solarTerm,
     cell.holiday ? `${cell.holiday}${cell.isRest ? '，休息' : '，调休上班'}` : null,
     events.length > 0 ? `事件：${events.map((item) => item.title).join('、')}` : null,
@@ -123,12 +125,14 @@ function DayCell({
         role="gridcell"
         className={clsx(
           styles.cell,
+          magnet && styles.decorated,
           !cell.inMonth && styles.outside,
           cell.isWeekend && styles.weekend,
           cell.isRest && styles.rest,
           cell.isMakeup && styles.makeup,
           cell.isToday && styles.today,
         )}
+        style={magnet ? ({'--magnet-color': magnet.color} as React.CSSProperties) : undefined}
         aria-label={description}
         aria-current={cell.isToday ? 'date' : undefined}
         title={description}>
@@ -145,7 +149,11 @@ function DayCell({
                 +{events.length - visible}
               </span>
             )}
-            {cell.isToday ? <span className={styles.todayLabel}>今天</span> : null}
+            {magnet ? (
+              <img className={styles.magnet} src={magnet.src} alt="" draggable={false} />
+            ) : cell.isToday ? (
+              <span className={styles.todayLabel}>今天</span>
+            ) : null}
             {cell.isRest ? <span className={clsx(styles.badge, styles.restBadge)}>休</span> : null}
             {cell.isMakeup ? (
               <span className={clsx(styles.badge, styles.makeupBadge)}>班</span>

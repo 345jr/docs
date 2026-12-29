@@ -16,6 +16,7 @@ export type CalendarCell = {
   isRest: boolean;
   isMakeup: boolean;
   holiday: string | null;
+  occasion: string | null;
   festival: string | null;
   lunar: string;
   solarTerm: string | null;
@@ -111,9 +112,29 @@ function festivalsOfYear(year: number): {name: string; date: string}[] {
   return list;
 }
 
-function lunarDayLabel(date: string): string {
-  const lunar = getLunarDate(date);
-  return lunar.lunarDay === 1 ? lunar.lunarMonCN : lunar.lunarDayCN;
+const SOLAR_HOLIDAYS: Record<string, string> = {
+  '01-01': '元旦',
+  '05-01': '劳动节',
+  '10-01': '国庆节',
+};
+
+const LUNAR_FESTIVALS: Record<string, string> = {
+  '1-1': '春节',
+  '1-15': '元宵节',
+  '5-5': '端午',
+  '7-7': '七夕',
+  '8-15': '中秋',
+  '9-9': '重阳节',
+  '12-8': '腊八节',
+};
+
+function lunarFestival(date: ReturnType<typeof getLunarDate>, day: Date): string | null {
+  if (date.lunarMon === 12 && date.lunarDay >= 29) {
+    const tomorrow = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    if (getLunarDate(formatDateKey(tomorrow)).lunarDay === 1) return '除夕';
+  }
+  if (date.isLeap) return null;
+  return LUNAR_FESTIVALS[`${date.lunarMon}-${date.lunarDay}`] ?? null;
 }
 
 export function buildMonth(year: number, month: number, today: string): CalendarMonth {
@@ -133,10 +154,14 @@ export function buildMonth(year: number, month: number, today: string): Calendar
     const key = keys[index];
     const detail = getDayDetail(key);
     const holiday = parseHolidayName(detail.name);
-    const festival = holiday ? null : getFestival(key);
+    const lunarDate = getLunarDate(key);
+    const festival =
+      SOLAR_HOLIDAYS[key.slice(5)] ??
+      lunarFestival(lunarDate, date) ??
+      getFestival(key);
     const isRest = holiday !== null && !detail.work;
     const isMakeup = holiday !== null && detail.work;
-    const lunar = lunarDayLabel(key);
+    const lunar = lunarDate.lunarDay === 1 ? lunarDate.lunarMonCN : lunarDate.lunarDayCN;
     const solarTerm = terms.get(key) ?? null;
     const weekday = (date.getDay() + 6) % 7;
     const labelKind: CalendarLabelKind = holiday
@@ -156,10 +181,11 @@ export function buildMonth(year: number, month: number, today: string): Calendar
       isRest,
       isMakeup,
       holiday,
+      occasion: festival ?? (solarTerm === '清明' && isRest ? '清明节' : solarTerm),
       festival,
       lunar,
       solarTerm,
-      label: holiday ?? festival ?? solarTerm ?? lunar,
+      label: festival ?? solarTerm ?? holiday ?? lunar,
       labelKind,
     };
   });

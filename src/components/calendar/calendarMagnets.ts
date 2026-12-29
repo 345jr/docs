@@ -1,0 +1,58 @@
+const magnets: Record<string, [string, string]> = {
+  元旦: ['fireworks', '#ffa21d'],
+  春节: ['lantern', '#ff4030'],
+  清明: ['swallow', '#64ae59'],
+  清明节: ['qingtuan', '#76ad37'],
+  劳动节: ['helmet', '#ffae16'],
+  端午: ['zongzi', '#69ae36'],
+  中秋: ['mooncake', '#f4a22c'],
+  国庆节: ['gate', '#ff5837'],
+  情人节: ['heart', '#ff5576'],
+  妇女节: ['tulips', '#ff74a4'],
+  愚人节: ['jester', '#a469f2'],
+  儿童节: ['pinwheel', '#37b9e6'],
+  教师节: ['books', '#528ded'],
+  万圣夜: ['pumpkin', '#ff8118'],
+  万圣节: ['ghost', '#9355e9'],
+  平安夜: ['bells', '#edaa1d'],
+  圣诞节: ['tree', '#24ad70'],
+  母亲节: ['carnations', '#fb678d'],
+  父亲节: ['tie', '#458bf2'],
+  感恩节: ['turkey', '#ed8824'],
+  除夕: ['firecrackers', '#ff4536'],
+  元宵节: ['tangyuan', '#649bdc'],
+  七夕: ['magpies', '#ec71aa'],
+  重阳节: ['mountain', '#e7a81a'],
+  腊八节: ['porridge', '#de644b'],
+  立春: ['sprout', '#89be33'],
+  雨水: ['rain', '#56aaff'],
+  惊蛰: ['ladybug', '#83c634'],
+  春分: ['blossom', '#ff89a4'],
+  谷雨: ['seedlings', '#63bc72'],
+  立夏: ['lotus', '#3aba89'],
+  小满: ['wheat', '#abbf24'],
+  芒种: ['harvest', '#efa81d'],
+  夏至: ['sun', '#ffbd19'],
+  小暑: ['melon', '#ff6560'],
+  大暑: ['wave', '#3ca8ef'],
+  立秋: ['ginkgo', '#ff942f'],
+  处暑: ['fan', '#5d9ad6'],
+  白露: ['dew', '#60baab'],
+  秋分: ['maple', '#fa632e'],
+  寒露: ['chrysanthemum', '#ffb327'],
+  霜降: ['persimmon', '#ff7737'],
+  立冬: ['scarf', '#f65659'],
+  小雪: ['snowflake', '#79b9fc'],
+  大雪: ['pine', '#399e90'],
+  冬至: ['dumplings', '#f17845'],
+  小寒: ['mitten', '#f76470'],
+  大寒: ['snowman', '#669fee'],
+};
+
+export function calendarMagnet(occasion: string | null) {
+  if (!occasion) return null;
+  const magnet = magnets[occasion];
+  if (!magnet) return null;
+  const [image, color] = magnet;
+  return {src: `/img/calendar/${image}.webp`, color};
+}

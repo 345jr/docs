@@ -499,6 +499,48 @@
   color: var(--cal-today-fg);
 }
 
+.decorated {
+  background-image: radial-gradient(
+    ellipse at 90% 12%,
+    color-mix(in srgb, var(--magnet-color) 29%, transparent),
+    color-mix(in srgb, var(--magnet-color) 9%, transparent) 68%,
+    transparent
+  );
+}
+
+.magnet {
+  order: 1;
+  width: clamp(28px, min(3.1vw, 4.3vh), 52px);
+  aspect-ratio: 1;
+  margin: -4px -3px -4px 0;
+  transform: rotate(7deg);
+  filter: drop-shadow(0 2px 1px rgb(54 31 12 / 20%));
+  pointer-events: none;
+}
+
+.outside.decorated:not(.today) {
+  background-image: none;
+}
+
+.outside:not(.today) .magnet {
+  opacity: 0.45;
+}
+
+@media (min-width: 821px) and (max-width: 1060px) {
+  .decorated .cellTop,
+  .decorated .flags {
+    gap: 2px;
+  }
+
+  .decorated .day {
+    font-size: 1rem;
+  }
+
+  .magnet {
+    width: 24px;
+  }
+}
+
 .eventsAlert {
   display: flex;
   align-items: center;
@@ -752,6 +794,30 @@
 
   .badge {
     font-size: 0.55rem;
+  }
+
+  .decorated .cellTop {
+    align-items: flex-start;
+    min-height: 46px;
+  }
+
+  .decorated .flags {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: end;
+    gap: 2px;
+  }
+
+  .magnet {
+    grid-area: 1 / 1 / 2 / 3;
+    width: clamp(18px, 5.3vw, 30px);
+    margin: 0;
+  }
+
+  .decorated .day {
+    padding: 0;
+    min-width: 1.45em;
+    font-size: clamp(0.78rem, 3.5vw, 1rem);
   }
 
   .todayLabel {
