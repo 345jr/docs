@@ -451,12 +451,18 @@
   color: var(--ifm-color-emphasis-600);
 }
 
+.occasionLabel {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--occasion-color, var(--cal-festival)) 82%, var(--ifm-font-color-base));
+}
+
 .holidayLabel {
   font-weight: 600;
   color: var(--cal-rest);
 }
 
-.makeup .holidayLabel {
+.makeup .holidayLabel,
+.makeup .occasionLabel {
   color: var(--ifm-color-emphasis-700);
 }
 
@@ -617,11 +623,11 @@
   background: var(--ifm-color-primary);
 }
 
-.legendFestival {
+.legendOccasion {
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  background: var(--cal-festival);
+  background: conic-gradient(#ff5576, #ffae16, #24ad70, #37b9e6, #a469f2, #ff5576);
 }
 
 .hint {

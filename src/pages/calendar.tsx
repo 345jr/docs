@@ -33,6 +33,7 @@ import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../uti
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
 import UsageStatsDialog from '../components/calendar/UsageStatsDialog';
 import {calendarMagnet} from '../components/calendar/calendarMagnets';
+import {calendarOccasionColor} from '../components/calendar/calendarOccasions';
 import {EventIcon} from '../components/calendar/EventIcon';
 import styles from './calendar.module.css';
 import dialogStyles from '../components/calendar/calendarDialogs.module.css';
@@ -95,6 +96,16 @@ function DayCell({
   }, [events]);
 
   const magnet = calendarMagnet(cell.occasion);
+  const labelColor = cell.labelKind === 'lunar' ? null : calendarOccasionColor(cell.label);
+  const labelClass = labelColor
+    ? styles.occasionLabel
+    : cell.labelKind === 'holiday'
+      ? styles.holidayLabel
+      : cell.labelKind === 'festival'
+        ? styles.festivalLabel
+        : cell.labelKind === 'term'
+          ? styles.termLabel
+          : undefined;
   const description = [
     cell.date,
     cell.isToday ? '今天' : null,
@@ -189,12 +200,8 @@ function DayCell({
         ) : (
           <div className={styles.cellBottom}>
             <span
-              className={clsx(
-                styles.label,
-                cell.labelKind === 'holiday' && styles.holidayLabel,
-                cell.labelKind === 'festival' && styles.festivalLabel,
-                cell.labelKind === 'term' && styles.termLabel,
-              )}>
+              className={clsx(styles.label, labelClass)}
+              style={labelColor ? ({'--occasion-color': labelColor} as React.CSSProperties) : undefined}>
               {cell.label}
             </span>
           </div>
@@ -709,8 +716,8 @@ function CalendarBoard(): React.ReactNode {
               调休上班
             </span>
             <span className={styles.legendItem}>
-              <span className={styles.legendFestival} aria-hidden="true" />
-              国际节日
+              <span className={styles.legendOccasion} aria-hidden="true" />
+              节日 / 节气
             </span>
           </div>
           <div className={styles.hint}>
