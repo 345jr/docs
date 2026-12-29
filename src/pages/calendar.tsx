@@ -690,9 +690,20 @@ function CalendarBoard(): React.ReactNode {
               调休上班
             </span>
           </div>
-          <div className={styles.footerRight}>
-            <span className={styles.hint}>← → 切换月份 · T 回到今天 · 右键日期添加事件</span>
-            <span className={styles.source}>节假日与农历数据：chinese-days</span>
+          <div className={styles.hint}>
+            <span className={styles.hintItem}>
+              <kbd className={styles.key}>←</kbd>
+              <kbd className={styles.key}>→</kbd>
+              切换月份
+            </span>
+            <span className={styles.hintItem}>
+              <kbd className={styles.key}>T</kbd>
+              回到今天
+            </span>
+            <span className={styles.hintItem}>
+              <kbd className={styles.key}>右键</kbd>
+              日期添加事件
+            </span>
           </div>
         </footer>
       </div>
