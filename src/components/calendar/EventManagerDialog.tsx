@@ -398,7 +398,15 @@ export default function EventManagerDialog({
                         <span className={styles.label} id={`${titleId}-color-label`}>
                           颜色
                         </span>
-                        <span className={styles.count}>{selectedColor?.label ?? '自定义'}</span>
+                        <span
+                          className={clsx(styles.count, selectedColor && styles.colorName)}
+                          style={
+                            {
+                              '--name-color': selectedColor?.value,
+                            } as React.CSSProperties
+                          }>
+                          {selectedColor?.label ?? '自定义'}
+                        </span>
                       </span>
                       <div
                         className={styles.colorOptions}
@@ -457,7 +465,7 @@ export default function EventManagerDialog({
 
                     <div className={styles.field}>
                       <div className={styles.labelRow}>
-                        <span className={styles.label}>图标 · {selectedIcon?.label ?? icon}</span>
+                        <span className={styles.label}>图标</span>
                         <div className={styles.iconSearch}>
                           <Search size={14} aria-hidden="true" />
                           <input

@@ -112,6 +112,10 @@
   color: var(--ifm-color-emphasis-500);
 }
 
+.colorName {
+  color: color-mix(in srgb, var(--name-color) 86%, var(--ifm-font-color-base));
+}
+
 .colorOptions {
   display: grid;
   grid-template-columns: repeat(11, minmax(0, 1fr));
