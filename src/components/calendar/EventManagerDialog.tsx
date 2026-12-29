@@ -296,10 +296,7 @@ export default function EventManagerDialog({
               />
             )}>
             <div className={styles.head}>
-              <Dialog.Title className={styles.title}>
-                事件库
-                <span className={styles.countBadge}>{presets.length}</span>
-              </Dialog.Title>
+              <Dialog.Title className={styles.title}>事件库</Dialog.Title>
               <button
                 type="button"
                 className={styles.cancelButton}
@@ -333,7 +330,6 @@ export default function EventManagerDialog({
                     <ul className={styles.eventRows}>
                       {filtered.map((preset) => {
                         const isSelected = !creating && selected?.id === preset.id;
-                        const usage = usageByPreset.get(preset.id) ?? 0;
                         return (
                           <li key={preset.id}>
                             <button
@@ -353,9 +349,6 @@ export default function EventManagerDialog({
                                 {preset.text ? (
                                   <span className={styles.eventRowNote}>{preset.text}</span>
                                 ) : null}
-                              </span>
-                              <span className={styles.usageTag}>
-                                {usage > 0 ? `${usage} 天` : '未安排'}
                               </span>
                             </button>
                           </li>

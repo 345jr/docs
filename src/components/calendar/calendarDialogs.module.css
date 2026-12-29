@@ -62,19 +62,6 @@
   color: var(--ifm-font-color-base);
 }
 
-.countBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--ifm-color-emphasis-100);
-  color: var(--ifm-color-emphasis-600);
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0;
-}
-
 .closeButton {
   display: inline-flex;
   align-items: center;
@@ -397,7 +384,7 @@
   justify-content: center;
   gap: 6px;
   height: 38px;
-  padding: 0 16px;
+  padding: 1px 16px 0;
   border-radius: 10px;
   font: inherit;
   font-size: 0.86rem;
@@ -433,7 +420,7 @@
 }
 
 .deleteButton {
-  padding: 0 12px;
+  padding: 1px 12px 0;
   border: 1px solid color-mix(in srgb, #bf4a3c 36%, transparent);
   background: transparent;
   color: #a23a2d;
@@ -546,18 +533,6 @@
 
 .presetItem .eventRowNote {
   font-size: 0.73rem;
-}
-
-.presetItem .usageTag {
-  padding: 1px 6px;
-  background: transparent;
-  color: var(--ifm-color-emphasis-500);
-  font-size: 0.62rem;
-  font-weight: 500;
-}
-
-.presetItemActive .usageTag {
-  color: var(--ifm-color-emphasis-700);
 }
 
 .detailPane {
@@ -675,17 +650,6 @@
   white-space: nowrap;
   font-size: 0.77rem;
   color: var(--ifm-color-emphasis-600);
-}
-
-.usageTag {
-  flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--ifm-color-emphasis-100);
-  color: var(--ifm-color-emphasis-600);
-  font-size: 0.66rem;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .pickerEmpty {
