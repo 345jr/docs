@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
 import {
+  ChartColumn,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -30,6 +31,7 @@ import {
 } from '../utils/calendarEvents';
 import type {CalendarEvent, CalendarEventData, CalendarEventPreset} from '../utils/calendarEvents';
 import EventManagerDialog from '../components/calendar/EventManagerDialog';
+import UsageStatsDialog from '../components/calendar/UsageStatsDialog';
 import {EventIcon} from '../components/calendar/EventIcon';
 import styles from './calendar.module.css';
 import dialogStyles from '../components/calendar/calendarDialogs.module.css';
@@ -410,6 +412,7 @@ function CalendarBoard(): React.ReactNode {
     initialCreate: boolean;
     assignDate: string | null;
   } | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
   const loadEvents = useCallback(async () => {
     setEventsLoading(true);
     try {
@@ -608,9 +611,15 @@ function CalendarBoard(): React.ReactNode {
                   }>
                   <ListChecks size={16} aria-hidden="true" />
                   事件库
-                  {eventData.presets.length > 0 ? (
-                    <span className={styles.eventCount}>{eventData.presets.length}</span>
-                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className={styles.eventsButton}
+                  onClick={() => setStatsOpen(true)}
+                  title="查看使用统计"
+                  aria-label="查看使用统计">
+                  <ChartColumn size={16} aria-hidden="true" />
+                  统计
                 </button>
               </div>
             </div>
@@ -707,6 +716,12 @@ function CalendarBoard(): React.ReactNode {
           </div>
         </footer>
       </div>
+      <UsageStatsDialog
+        open={statsOpen}
+        presets={eventData.presets}
+        events={events}
+        onClose={() => setStatsOpen(false)}
+      />
       <EventManagerDialog
         open={manager !== null}
         presets={eventData.presets}

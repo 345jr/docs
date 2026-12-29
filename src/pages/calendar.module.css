@@ -142,12 +142,6 @@
   margin-left: 10px;
 }
 
-.eventCount {
-  color: var(--ifm-color-emphasis-600);
-  font-size: 0.76rem;
-  font-variant-numeric: tabular-nums;
-}
-
 @media (hover: hover) {
   .controls button:hover {
     background: var(--ifm-color-emphasis-100);

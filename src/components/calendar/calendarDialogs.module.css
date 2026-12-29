@@ -42,6 +42,10 @@
   width: min(94vw, 832px);
 }
 
+.statsPopup {
+  width: min(92vw, 460px);
+}
+
 .head {
   display: flex;
   align-items: center;
@@ -458,6 +462,122 @@
   outline-offset: 2px;
 }
 
+.statsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--dl-line);
+  overflow-y: auto;
+}
+
+.statsSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.statTile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--dl-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ifm-color-emphasis-100) 45%, transparent);
+}
+
+.statValue {
+  font-size: 1.24rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.statLabel {
+  font-size: 0.72rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.statsSectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.statsSectionHead span:last-child {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--ifm-color-emphasis-500);
+}
+
+.statsList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.statRowMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.statRowTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.statRowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.statRowCount {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.statRowCountZero {
+  color: var(--ifm-color-emphasis-400);
+}
+
+.statTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ifm-color-emphasis-100);
+  overflow: hidden;
+}
+
+.statFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--event-color, var(--ifm-color-primary));
+}
+
 .managerLayout {
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
@@ -862,7 +982,123 @@
     margin: 8px 18px 10px;
   }
 
-  .managerLayout {
+  .statsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--dl-line);
+  overflow-y: auto;
+}
+
+.statsSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.statTile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--dl-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ifm-color-emphasis-100) 45%, transparent);
+}
+
+.statValue {
+  font-size: 1.24rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.statLabel {
+  font-size: 0.72rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.statsSectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.statsSectionHead span:last-child {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--ifm-color-emphasis-500);
+}
+
+.statsList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.statRowMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.statRowTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.statRowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.statRowCount {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.statRowCountZero {
+  color: var(--ifm-color-emphasis-400);
+}
+
+.statTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ifm-color-emphasis-100);
+  overflow: hidden;
+}
+
+.statFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--event-color, var(--ifm-color-primary));
+}
+
+.managerLayout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: max-content max-content;
     min-height: 0;
