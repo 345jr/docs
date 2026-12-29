@@ -4,7 +4,7 @@ const {getDayDetail, getHolidaysInRange, getLunarDate, getSolarTerms} = chineseD
 
 export const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
-export type CalendarLabelKind = 'holiday' | 'term' | 'lunar';
+export type CalendarLabelKind = 'holiday' | 'festival' | 'term' | 'lunar';
 
 export type CalendarCell = {
   date: string;
@@ -16,6 +16,7 @@ export type CalendarCell = {
   isRest: boolean;
   isMakeup: boolean;
   holiday: string | null;
+  festival: string | null;
   lunar: string;
   solarTerm: string | null;
   label: string;
@@ -73,6 +74,43 @@ function parseHolidayName(name: string): string | null {
   return part ?? null;
 }
 
+const FIXED_FESTIVALS: Record<string, string> = {
+  '02-14': '情人节',
+  '03-08': '妇女节',
+  '04-01': '愚人节',
+  '06-01': '儿童节',
+  '09-10': '教师节',
+  '10-31': '万圣夜',
+  '11-01': '万圣节',
+  '12-24': '平安夜',
+  '12-25': '圣诞节',
+};
+
+export function getFestival(dateKey: string): string | null {
+  const fixed = FIXED_FESTIVALS[dateKey.slice(5)];
+  if (fixed) return fixed;
+  const [year, month, day] = dateKey.split('-').map(Number);
+  if (month !== 5 && month !== 6 && month !== 11) return null;
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const occurrence = Math.floor((day - 1) / 7) + 1;
+  if (month === 5 && weekday === 0 && occurrence === 2) return '母亲节';
+  if (month === 6 && weekday === 0 && occurrence === 3) return '父亲节';
+  if (month === 11 && weekday === 4 && occurrence === 4) return '感恩节';
+  return null;
+}
+
+function festivalsOfYear(year: number): {name: string; date: string}[] {
+  const list: {name: string; date: string}[] = [];
+  for (let index = 0; index < 366; index += 1) {
+    const date = new Date(Date.UTC(year, 0, 1 + index));
+    if (date.getUTCFullYear() !== year) break;
+    const key = `${year}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+    const name = getFestival(key);
+    if (name) list.push({name, date: key});
+  }
+  return list;
+}
+
 function lunarDayLabel(date: string): string {
   const lunar = getLunarDate(date);
   return lunar.lunarDay === 1 ? lunar.lunarMonCN : lunar.lunarDayCN;
@@ -95,12 +133,19 @@ export function buildMonth(year: number, month: number, today: string): Calendar
     const key = keys[index];
     const detail = getDayDetail(key);
     const holiday = parseHolidayName(detail.name);
+    const festival = holiday ? null : getFestival(key);
     const isRest = holiday !== null && !detail.work;
     const isMakeup = holiday !== null && detail.work;
     const lunar = lunarDayLabel(key);
     const solarTerm = terms.get(key) ?? null;
     const weekday = (date.getDay() + 6) % 7;
-    const labelKind: CalendarLabelKind = holiday ? 'holiday' : solarTerm ? 'term' : 'lunar';
+    const labelKind: CalendarLabelKind = holiday
+      ? 'holiday'
+      : festival
+        ? 'festival'
+        : solarTerm
+          ? 'term'
+          : 'lunar';
     return {
       date: key,
       day: date.getDate(),
@@ -111,9 +156,10 @@ export function buildMonth(year: number, month: number, today: string): Calendar
       isRest,
       isMakeup,
       holiday,
+      festival,
       lunar,
       solarTerm,
-      label: holiday ?? solarTerm ?? lunar,
+      label: holiday ?? festival ?? solarTerm ?? lunar,
       labelKind,
     };
   });
@@ -165,13 +211,36 @@ export function getNextHoliday(today: string): HolidayCountdown | null {
     }
   }
   for (const run of runs) {
-    if (run.end < today) continue;
-    return {
+    if (run.start <= today && today <= run.end) {
+      return {
+        name: run.name,
+        date: run.start,
+        daysLeft: Math.max(0, daysBetween(today, run.start)),
+        inHoliday: run.start < today,
+      };
+    }
+  }
+  const candidates: HolidayCountdown[] = [];
+  for (const run of runs) {
+    if (run.start <= today) continue;
+    candidates.push({
       name: run.name,
       date: run.start,
-      daysLeft: Math.max(0, daysBetween(today, run.start)),
-      inHoliday: run.start < today,
-    };
+      daysLeft: daysBetween(today, run.start),
+      inHoliday: false,
+    });
   }
-  return null;
+  for (const year of [year, year + 1]) {
+    for (const item of festivalsOfYear(year)) {
+      if (item.date < today) continue;
+      candidates.push({
+        name: item.name,
+        date: item.date,
+        daysLeft: daysBetween(today, item.date),
+        inHoliday: false,
+      });
+    }
+  }
+  candidates.sort((a, b) => a.date.localeCompare(b.date));
+  return candidates[0] ?? null;
 }

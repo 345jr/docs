@@ -2,6 +2,7 @@
   --cal-line: var(--ifm-color-emphasis-200);
   --cal-rest: #bf4a3c;
   --cal-rest-soft: rgba(191, 74, 60, 0.11);
+  --cal-festival: #8b5cf6;
   --cal-work: #8a5c00;
   --cal-work-soft: rgba(138, 92, 0, 0.13);
   --cal-today-fg: #ffffff;
@@ -455,6 +456,11 @@
   color: var(--ifm-color-emphasis-700);
 }
 
+.festivalLabel {
+  font-weight: 600;
+  color: var(--cal-festival);
+}
+
 .termLabel {
   font-weight: 600;
   color: var(--ifm-color-primary);
@@ -563,6 +569,13 @@
   height: 10px;
   border-radius: 999px;
   background: var(--ifm-color-primary);
+}
+
+.legendFestival {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--cal-festival);
 }
 
 .hint {

@@ -97,6 +97,7 @@ function DayCell({
     cell.date,
     cell.isToday ? '今天' : null,
     `农历${cell.lunar}`,
+    cell.festival,
     cell.solarTerm,
     cell.holiday ? `${cell.holiday}${cell.isRest ? '，休息' : '，调休上班'}` : null,
     events.length > 0 ? `事件：${events.map((item) => item.title).join('、')}` : null,
@@ -183,6 +184,7 @@ function DayCell({
               className={clsx(
                 styles.label,
                 cell.labelKind === 'holiday' && styles.holidayLabel,
+                cell.labelKind === 'festival' && styles.festivalLabel,
                 cell.labelKind === 'term' && styles.termLabel,
               )}>
               {cell.label}
@@ -697,6 +699,10 @@ function CalendarBoard(): React.ReactNode {
                 班
               </span>
               调休上班
+            </span>
+            <span className={styles.legendItem}>
+              <span className={styles.legendFestival} aria-hidden="true" />
+              国际节日
             </span>
           </div>
           <div className={styles.hint}>
