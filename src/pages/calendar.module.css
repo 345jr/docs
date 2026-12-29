@@ -275,7 +275,7 @@
 .cell {
   --cell-pad: clamp(5px, 1vh, 10px);
   --cell-r: clamp(12px, 1.8vh, 18px);
-  --cell-inner-r: calc(var(--cell-r) - var(--cell-pad));
+  --cell-inner-r: calc(var(--cell-r) - var(--cell-pad) - 1px);
 
   display: flex;
   flex-direction: column;
@@ -286,7 +286,6 @@
   padding: var(--cell-pad);
   border: 1px solid var(--cal-line);
   border-radius: var(--cell-r);
-  corner-shape: squircle;
   background: var(--ifm-background-surface-color);
   overflow: hidden;
   transition:
@@ -762,8 +761,8 @@
     gap: 1px;
     flex-direction: column-reverse;
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 5px;
+    right: 5px;
     margin-left: 0;
   }
 
