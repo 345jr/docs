@@ -833,6 +833,24 @@
   }
 }
 
+@media (max-width: 420px) {
+  .decorated .cellTop {
+    margin-left: -2px;
+  }
+
+  .decorated .flags {
+    right: 2px;
+  }
+
+  .decorated .day {
+    font-size: clamp(0.75rem, 3.4vw, 0.88rem);
+  }
+
+  .magnet {
+    width: 5vw;
+  }
+}
+
 @media (min-width: 821px) {
   .cell {
     padding-block: 5px;
