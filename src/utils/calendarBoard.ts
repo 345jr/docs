@@ -230,8 +230,8 @@ export function getNextHoliday(today: string): HolidayCountdown | null {
       inHoliday: false,
     });
   }
-  for (const year of [year, year + 1]) {
-    for (const item of festivalsOfYear(year)) {
+  for (const targetYear of [year, year + 1]) {
+    for (const item of festivalsOfYear(targetYear)) {
       if (item.date < today) continue;
       candidates.push({
         name: item.name,
